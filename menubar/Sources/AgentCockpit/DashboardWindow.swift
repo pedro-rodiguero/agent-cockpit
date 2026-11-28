@@ -17,6 +17,8 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
     /// reads as one surface.
     private var titleTint: NSView?
     private var appearanceObservation: NSKeyValueObservation?
+    /// What the dashboard was last told about where the window is, so each change is sent once.
+    private var toldPlace: WindowPlace = .front
 
     init(cockpit: String, settings: CockpitSettings) {
         self.cockpit = cockpit
@@ -51,6 +53,7 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
         terminal = t
         apply()
         start(t)
+        toldPlace = .front
         w.makeFirstResponder(t)
     }
 
@@ -175,6 +178,42 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
         return env.map { "\($0.key)=\($0.value)" }
     }
 
+    // MARK: Where the window is
+
+    /// Where the window is, as the dashboard draws for it: at full rate in front, slowly when it shows
+    /// behind other windows, and not at all when nobody can see it. SwiftTerm lays out every row between
+    /// the first and the last that changed for each frame, which for the dashboard (a header at the top,
+    /// cards everywhere) is nearly the whole window, ten times a second while agents print. A window
+    /// left open behind others or minimized kept a core busy and the Mac hot for hours.
+    enum WindowPlace: String {
+        case front = "\u{1b}[I"     // focus in, as xterm reports it
+        case behind = "\u{1b}[O"    // focus out
+        case hidden = "\u{1b}[1O"   // cockpit's own variant: nobody can see the window
+    }
+
+    /// Tells the dashboard where the window is now, when that changed. The bytes go to cockpit's input
+    /// directly, not through the view, which would treat them as typing.
+    private func tellPlace() {
+        guard let w = window, let t = terminal, t.process?.running == true else { return }
+        let place: WindowPlace
+        if w.isMiniaturized || !w.occlusionState.contains(.visible) {
+            place = .hidden
+        } else if w.isKeyWindow {
+            place = .front
+        } else {
+            place = .behind
+        }
+        guard place != toldPlace else { return }
+        toldPlace = place
+        t.process.send(data: ArraySlice(Array(place.rawValue.utf8)))
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) { tellPlace() }
+    func windowDidBecomeKey(_ notification: Notification) { tellPlace() }
+    func windowDidResignKey(_ notification: Notification) { tellPlace() }
+    func windowDidMiniaturize(_ notification: Notification) { tellPlace() }
+    func windowDidDeminiaturize(_ notification: Notification) { tellPlace() }
+
     // MARK: NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
@@ -182,6 +221,7 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
         terminal?.processDelegate = nil
         terminal?.terminate()
         terminal = nil
+        toldPlace = .front
         blur = nil
         titleTint = nil
         window = nil

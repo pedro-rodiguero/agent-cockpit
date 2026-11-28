@@ -122,17 +122,41 @@ func (r *mdRenderer) heading(s string) {
 	r.emit("")
 }
 
-// code lays out a fenced block as it is, cut at the right edge rather than wrapped.
+// code lays out a fenced block as it is, colored for the language its fence names, and cut at the
+// right edge rather than wrapped.
 func (r *mdRenderer) code(src []string, i int) int {
-	fence := strings.TrimSpace(src[i])[:3]
+	open := strings.TrimSpace(src[i])
+	fence := open[:3]
+	lang, _, _ := strings.Cut(strings.TrimSpace(strings.TrimLeft(open, fence[:1])), " ")
 	r.gap()
 	i++
+	var body []string
 	for ; i < len(src); i++ {
 		if strings.HasPrefix(strings.TrimSpace(src[i]), fence) {
 			i++
 			break
 		}
-		r.emit(paint(cSoft, cPanel, fit2(" "+src[i], r.w)))
+		body = append(body, src[i])
+	}
+	l := lexerNamed(strings.ToLower(lang))
+	for _, line := range highlight(strings.Join(body, "\n"), l) {
+		row, used := paint(cSoft, cPanel, " "), 1
+		for _, t := range line {
+			if used >= r.w {
+				break
+			}
+			text := t.text
+			if used+width(text) > r.w {
+				text = ansi.Truncate(text, r.w-used, "…")
+			}
+			c := t.c
+			if l == nil {
+				c = cSoft
+			}
+			row += paint(c, cPanel, text)
+			used += width(text)
+		}
+		r.emit(row + paint(cSoft, cPanel, strings.Repeat(" ", max(0, r.w-used))))
 	}
 	r.emit("")
 	return i

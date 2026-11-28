@@ -75,6 +75,10 @@ func useTheme(ap appearance) {
 		}
 	}
 	terminalBg = ap.terminalBg
+	syn = darkPlus
+	if ap.light {
+		syn = lightPlus
+	}
 	looks = map[model.State]stateLook{
 		model.Waiting: {"▲", "waiting", cWaiting},
 		model.Asked:   {"?", "your turn", cAsked},

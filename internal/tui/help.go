@@ -22,6 +22,7 @@ var helpKeys = [][]keyHint{
 		{"p", "move a session from its terminal tab into a pane"},
 		{"r", "send a message to a Claude Code session · alt-⏎ or \\⏎ starts a new line"},
 		{"m", "read the session's plan, live as it changes, even before plan mode writes it · r sends feedback"},
+		{"f", "open any file in the session's folder, or a path: Markdown rendered, code colored, live as it changes"},
 		{"n", "new pane"},
 		{"x", "close a pane, stopping its agent; delete a task"},
 		{"X", "clean up for a new day: close every pane, or only the ones at rest"},

@@ -131,7 +131,8 @@ type App struct {
 	onlyAttn bool
 	zoom     bool
 	help     bool     // the key list covers the body
-	doc      *docView // a Markdown document covers the body, when open
+	doc      *docView // a file covers the body, when open
+	picker   *picker  // the file list covers the body, under an open file it leads to
 	mode     mode
 	prompt   *prompt
 

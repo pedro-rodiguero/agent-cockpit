@@ -107,7 +107,7 @@ func (a *App) onMouse(m mouseEvent) {
 	switch {
 	case m.btn >= mouseWheel:
 		a.wheel(m)
-	case a.doc != nil:
+	case a.doc != nil, a.picker != nil:
 		// The viewer covers the cards: a click must not select one the person cannot see.
 	case m.btn == mouseLeft && !m.release && a.startDrag(m.x, m.y):
 	case m.btn == mouseLeft+mouseMotion && a.drag != nil:
@@ -245,6 +245,14 @@ func (a *App) wheel(m mouseEvent) {
 			a.doc.scroll = max(0, a.doc.scroll-wheelStep)
 		} else {
 			a.doc.scroll = min(max(0, len(a.doc.lines)-1), a.doc.scroll+wheelStep)
+		}
+		return
+	}
+	if p := a.picker; p != nil {
+		if up {
+			p.sel = max(0, p.sel-wheelStep)
+		} else {
+			p.sel = max(0, min(len(p.matches)-1, p.sel+wheelStep))
 		}
 		return
 	}

@@ -80,6 +80,8 @@ func (a *App) compose() ([]string, cursor) {
 		body = helpBody(w, h-headerRows-footerRows)
 	case a.doc != nil:
 		body = a.docBody(w, h-headerRows-footerRows)
+	case a.picker != nil:
+		body = a.pickerBody(w, h-headerRows-footerRows)
 	case a.view == gridView:
 		body, cur = a.gridBody()
 	default:
@@ -352,6 +354,8 @@ func (a *App) footer(w, y int) (string, cursor) {
 		foot += key("any key", "closes this")
 	case a.doc != nil:
 		foot += a.docFooterKeys(key)
+	case a.picker != nil:
+		foot += pickerFooterKeys(key)
 	default:
 		foot += a.footerKeys(w, key)
 	}

@@ -206,7 +206,7 @@ func (a *App) tendParking(now time.Time) {
 		a.park.save(a.panes)
 		a.rebuild()
 	}
-	if ask != nil && a.mode == navMode && a.prompt == nil && !a.help && a.doc == nil && a.selecting == nil {
+	if ask != nil && a.mode == navMode && a.prompt == nil && !a.help && a.doc == nil && a.picker == nil && a.selecting == nil {
 		a.askToPark(*ask, askSSH, now)
 	}
 }

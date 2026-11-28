@@ -63,6 +63,7 @@ const (
 	actShrink
 	actEvenSizes
 	actCleanup
+	actFiles
 )
 
 // binding is a key as navigation mode sees it.
@@ -101,6 +102,7 @@ var navBindings = map[binding]action{
 	{keyRune, "e"}:   actEditTask,
 	{keyRune, "u"}:   actUndo,
 	{keyRune, "m"}:   actPlan,
+	{keyRune, "f"}:   actFiles,
 	{keyRune, "s"}:   actAside,
 	{keyShiftUp, ""}: actMoveUp, {keyRune, "K"}: actMoveUp,
 	{keyShiftDown, ""}: actMoveDown, {keyRune, "J"}: actMoveDown,
@@ -207,6 +209,10 @@ func (a *App) navKey(k key) {
 		a.docKey(k)
 		return
 	}
+	if a.picker != nil {
+		a.pickerKey(k)
+		return
+	}
 	if a.typesIntoZoomedPane(k) {
 		a.mode = insertMode
 		a.insertKey(k)
@@ -282,6 +288,8 @@ func (a *App) navKey(k key) {
 		a.undoComplete()
 	case actPlan:
 		a.openPlan()
+	case actFiles:
+		a.openPicker()
 	case actAside:
 		a.toggleAside()
 	case actMoveUp:

@@ -34,6 +34,7 @@ type Options struct {
 const (
 	frameInterval      = 33 * time.Millisecond  // drawing happens at most this often (~30 fps) while the person acts
 	quietFrame         = 100 * time.Millisecond // and this often (10 fps) when only panes print
+	behindFrame        = 500 * time.Millisecond // and this often (2 fps) in a window behind others
 	actingFor          = time.Second            // how long after a key or click frames stay at full rate
 	clockInterval      = time.Second            // redraw at least this often, for the clock and ages
 	collectTimeout     = 6 * time.Second
@@ -171,8 +172,9 @@ type App struct {
 	done       chan struct{} // closed when the loop has ended
 	muxPending atomic.Bool   // an evPanes is queued; further updates need no event of their own
 	dirty      bool
-	lastDraw   time.Time // when the last frame was drawn
-	lastInput  time.Time // when the last key or click arrived
+	lastDraw   time.Time   // when the last frame was drawn
+	lastInput  time.Time   // when the last key or click arrived
+	window     windowState // where the menu bar app's window is; drawing slows or stops out of sight
 	loading    bool
 	quit       bool
 }
@@ -299,8 +301,45 @@ func (a *App) loop() {
 // rate, so typing feels immediate; otherwise at most every quietFrame. Agents print all the time (a
 // spinner alone does), and a terminal lays out every changed row again for each frame: drawing every
 // pane update at 30 fps kept the app showing the dashboard busy on most of a core.
+//
+// The menu bar app's window says when nobody can see it (behind other windows, minimized, on another
+// Space) and then nothing is drawn: the terminal there lays out the rows between the first and the
+// last that changed, which for a header at the top and cards all over is nearly the whole window, ten
+// times a second for as long as an agent prints. Visible behind other windows, two frames a second.
 func (a *App) frameDue(now time.Time) bool {
+	switch a.window {
+	case windowHidden:
+		return false
+	case windowBehind:
+		return now.Sub(a.lastInput) < actingFor || now.Sub(a.lastDraw) >= behindFrame
+	}
 	return now.Sub(a.lastInput) < actingFor || now.Sub(a.lastDraw) >= quietFrame
+}
+
+// windowState is where the menu bar app's window is. In any other terminal it stays windowFront.
+type windowState int
+
+const (
+	windowFront windowState = iota
+	windowBehind
+	windowHidden
+)
+
+// onWindowKey notes where the window is now. A window coming back into view gets a frame at once.
+func (a *App) onWindowKey(k key) {
+	was := a.window
+	switch k.code {
+	case keyWindowFront:
+		a.window = windowFront
+	case keyWindowBehind:
+		a.window = windowBehind
+	case keyWindowHidden:
+		a.window = windowHidden
+	}
+	if was == windowHidden && a.window != windowHidden {
+		a.dirty = true
+		a.lastDraw = time.Time{}
+	}
 }
 
 // post delivers ev to the loop, or drops it once the loop has ended.
@@ -420,9 +459,15 @@ func (a *App) handle(ev event) {
 	a.dirty = true
 	switch ev.kind {
 	case evInput:
-		a.lastInput = time.Now()
+		keys := a.keys.feed(ev.data)
+		for _, k := range keys {
+			if !k.isWindowKey() {
+				a.lastInput = time.Now()
+				break
+			}
+		}
 		a.inputSeq++
-		a.onKeys(a.keys.feed(ev.data))
+		a.onKeys(keys)
 		a.armEscTimeout()
 	case evEscTimeout:
 		if ev.seq == a.inputSeq {

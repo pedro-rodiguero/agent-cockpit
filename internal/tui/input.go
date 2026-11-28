@@ -134,6 +134,10 @@ func cardNumber(k key) (int, bool) {
 // onKeys handles the keys of one read in order, each in the mode the previous one left.
 func (a *App) onKeys(keys []key) {
 	for _, k := range keys {
+		if k.isWindowKey() {
+			a.onWindowKey(k)
+			continue
+		}
 		if k.code == keyMouse {
 			a.onMouse(k.mouse)
 			a.relayout()

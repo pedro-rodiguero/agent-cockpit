@@ -79,7 +79,17 @@ layout model.
 
 The dashboard is a single event loop (`App.Run`). Key presses, collected snapshots, pane updates and
 window resizes arrive as events on one channel; only the loop touches `App` state, and drawing happens
-at most every 33 ms when something changed.
+at most every 33 ms when something changed: that often for a second after a key or click, otherwise
+every 100 ms.
+
+The Mac app's window tells the dashboard where it is, as input: `CSI I` in front, `CSI O` visible
+behind other windows, and `CSI 1 O` when nobody can see it (covered, minimized, on another Space). Behind
+others the dashboard draws twice a second, and out of sight not at all; it draws at once when the
+window shows again. SwiftTerm lays out every row between the first and the last that changed in a
+frame, which for a header at the top and cards all over is nearly the whole window, so a window left
+open behind others used to keep a core busy for as long as agents printed. These sequences are decoded
+before the mode is looked at and never reach a pane; cockpit does not turn on focus reporting, so no
+other terminal sends them.
 
 Input goes through a stateful decoder: escape sequences, UTF-8 characters and bracketed pastes that
 arrive split across reads are held until complete, and a lone ESC becomes the Esc key after a short

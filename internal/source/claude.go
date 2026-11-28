@@ -49,6 +49,7 @@ type claudeRecord struct {
 	StatusUpdatedAt int64  `json:"statusUpdatedAt"`
 	WaitingFor      string `json:"waitingFor"`
 	Socket          string `json:"messagingSocketPath"`
+	Spare           bool   `json:"spare"`
 }
 
 func (c *Claude) Name() string { return "claude" }
@@ -74,6 +75,12 @@ func (c *Claude) Collect(ctx context.Context, env *Env) ([]model.Session, error)
 			// Headless runs (claude -p, the Agent SDK) write a session file too, and would flash up as a
 			// card for the few seconds they last.
 			if strings.HasPrefix(r.Entrypoint, "sdk") {
+				continue
+			}
+			// Claude Code's background daemon keeps a spare session started, so the next background
+			// session starts at once. Nobody works in it until it is claimed, when it gets a file of
+			// its own; `claude agents` leaves it out too.
+			if r.Spare {
 				continue
 			}
 			// The file outlives a crashed process, and pids get reused.

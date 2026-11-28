@@ -19,6 +19,9 @@ func TestClaudeCollect(t *testing.T) {
 	// A headless claude -p run.
 	write(t, filepath.Join(dir, "sessions", "3333.json"), `{"pid":3333,"sessionId":"headless","kind":"interactive",
 		"entrypoint":"sdk-cli","status":"busy"}`)
+	// A spare the background daemon keeps ready.
+	write(t, filepath.Join(dir, "sessions", "5555.json"), `{"pid":5555,"sessionId":"spare-1","kind":"bg",
+		"jobId":"spare-1","spare":true,"status":"idle"}`)
 	write(t, filepath.Join(dir, "projects", "-src-api", "s-1.jsonl"),
 		`{"type":"ai-title","aiTitle":"Add rate limiting"}`+"\n"+`{"type":"last-prompt","lastPrompt":"limit  logins\nper IP"}`+"\n")
 
@@ -26,6 +29,7 @@ func TestClaudeCollect(t *testing.T) {
 		4242: {PID: 4242, TTY: "ttys004", Args: "claude --resume"},
 		2222: {PID: 2222, Args: "vim"},
 		3333: {PID: 3333, Args: "claude -p hi"},
+		5555: {PID: 5555, Args: "claude --session-id spare-1 --agent claude"},
 	}}
 	got, err := (&Claude{Dirs: []string{dir}}).Collect(context.Background(), env)
 	if err != nil {

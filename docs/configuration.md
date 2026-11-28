@@ -52,6 +52,11 @@ address) while the list is meant to be shared between devices.
 `COCKPIT_CLAUDE_DIRS`, `COCKPIT_SOURCES` and `COCKPIT_STUCK_AFTER` override `accounts.claude`,
 `sources.off` and `stuckAfter`. See the README.
 
+`COCKPIT_CACHE_DIR` moves the pane server's socket and log out of the cache folder. A dashboard started
+with it gets a pane server of its own, with none of your panes in it: use it to try the dashboard, or to
+drive it from a script, without any key reaching an agent you are working with. Keep the path short;
+a Unix socket path holds at most 103 bytes.
+
 ## Open at login
 
 Not a field: the app opens at login through a LaunchAgent,

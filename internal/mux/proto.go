@@ -102,8 +102,12 @@ type Msg struct {
 	Up      bool       `json:"up,omitempty"`
 }
 
-// Dir is where the server keeps its socket and log.
+// Dir is where the server keeps its socket and log. COCKPIT_CACHE_DIR puts them elsewhere, which gives a
+// dashboard a pane server of its own: one a test can drive without reaching the person's panes.
 func Dir() string {
+	if d := os.Getenv("COCKPIT_CACHE_DIR"); d != "" {
+		return d
+	}
 	if d, err := os.UserCacheDir(); err == nil {
 		return filepath.Join(d, "agent-cockpit")
 	}
@@ -115,10 +119,12 @@ func Dir() string {
 const maxSocketPath = 103
 
 // SocketPath is the server's Unix socket: in Dir, or, when that path is too long for a socket (a long
-// home directory), in a folder of the user's own under the temporary directory.
+// home directory), in a folder of the user's own under the temporary directory. A folder named by
+// COCKPIT_CACHE_DIR is always used, too long or not: the shared fallback would lead to the person's own
+// server.
 func SocketPath() string {
 	p := filepath.Join(Dir(), "mux.sock")
-	if len(p) > maxSocketPath {
+	if len(p) > maxSocketPath && os.Getenv("COCKPIT_CACHE_DIR") == "" {
 		p = filepath.Join(os.TempDir(), fmt.Sprintf("agent-cockpit-%d", os.Getuid()), "mux.sock")
 	}
 	return p

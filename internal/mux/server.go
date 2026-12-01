@@ -524,12 +524,21 @@ func (s *Server) broadcastOnce() {
 // believes it is that session's child and skips registering itself in <config>/sessions, which makes it
 // invisible to cockpit. The profile (CLAUDE_CONFIG_DIR) is dropped too, since each spawn sets its own.
 // Settings a user exports on purpose come back from their shell profile, because panes start in a
-// login shell.
+// login shell. On Windows panes start the agent directly, with no profile to restore them, so the
+// CLAUDE_CODE_* variables people set to configure Claude Code stay: without CLAUDE_CODE_GIT_BASH_PATH,
+// Claude Code on a machine whose Git is not in the default place runs hooks in the first bash on PATH,
+// often WSL's, which cannot find a Windows path.
+var userClaudeSettings = map[string]bool{
+	"CLAUDE_CODE_GIT_BASH_PATH": true, "CLAUDE_CODE_USE_BEDROCK": true, "CLAUDE_CODE_USE_VERTEX": true,
+	"CLAUDE_CODE_SKIP_BEDROCK_AUTH": true, "CLAUDE_CODE_SKIP_VERTEX_AUTH": true,
+	"CLAUDE_CODE_MAX_OUTPUT_TOKENS": true, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": true,
+}
+
 func paneEnv() []string {
 	var out []string
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "CLAUDE_CODE_") {
+		if strings.HasPrefix(strings.ToUpper(k), "CLAUDE_CODE_") && !userClaudeSettings[strings.ToUpper(k)] {
 			continue
 		}
 		switch k {

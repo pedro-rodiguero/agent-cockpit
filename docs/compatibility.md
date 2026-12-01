@@ -22,7 +22,8 @@ run by hand in Windows Terminal.
 Claude Code writes the session file only for interactive sessions that are not children of another
 session. That is why the pane server removes `CLAUDECODE` and `CLAUDE_CODE_*` from the environment it
 passes to panes: a server started from inside a Claude Code session would otherwise pass them on, and
-the agents in its panes would never register.
+the agents in its panes would never register. Variables people set to configure Claude Code (`CLAUDE_CODE_GIT_BASH_PATH`,
+`CLAUDE_CODE_USE_BEDROCK`, …) stay, since on Windows no login shell brings them back.
 
 ## Codex CLI
 

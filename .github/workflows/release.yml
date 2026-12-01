@@ -2,7 +2,7 @@ name: release
 
 # A tag v* builds everything and opens a draft release to review and publish by hand: cockpit and
 # cockpit-todo-server for macOS, Linux and Windows, and Agent Cockpit.app (universal, with cockpit inside), with
-# SHA-256 sums. Run by hand, it only builds and keeps the files as an artifact.
+# SHA-256 sums, and a Windows installer (Start menu shortcut, icon, uninstaller). Run by hand, it only builds and keeps the files as an artifact.
 #
 # The app is ad-hoc signed, not notarized: macOS asks to confirm the first open (right click › Open).
 
@@ -65,9 +65,47 @@ jobs:
           name: app
           path: dist/
 
+  # Windows installer: per user, so it needs no administrator; Inno Setup, installed here when the image
+  # lacks it.
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build the installers
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          $version = git describe --tags --always
+          $env:CGO_ENABLED = "0"
+          $env:GOOS = "windows"
+          foreach ($arch in "amd64", "arm64") {
+            $env:GOARCH = $arch
+            $dir = "build\$arch"
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            foreach ($cmd in "cockpit", "cockpit-todo-server") {
+              go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$dir\$cmd.exe" "./cmd/$cmd"
+              if ($LASTEXITCODE) { exit 1 }
+            }
+            Copy-Item README.md, LICENSE $dir
+            & $iscc /Qp "/DAppVersion=$version" "/DArch=$arch" "/DSourceDir=$PWD\$dir" "/DOutputDir=$PWD\dist" packaging\windows\cockpit.iss
+            if ($LASTEXITCODE) { exit 1 }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer
+          path: dist/
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [binaries, app]
+    needs: [binaries, app, windows-installer]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

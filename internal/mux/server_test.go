@@ -54,16 +54,17 @@ func TestSpawnRendersThemedScreen(t *testing.T) {
 	s.close(id)
 }
 
-func TestSpawnEnvDropsNestingAndTakesProfile(t *testing.T) {
+func TestSpawnEnvDropsNestingKeepsSettingsAndTakesProfile(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("written for a Unix shell: terminal_windows_test.go covers panes on Windows")
 	}
 	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_CODE_CHILD_SESSION", "1")
 	t.Setenv("CLAUDE_CONFIG_DIR", "/from/parent")
+	t.Setenv("CLAUDE_CODE_GIT_BASH_PATH", "/git/bash")
 	s := newServer()
 	id, err := s.spawn(Msg{Agent: "shell", Cwd: t.TempDir(), Cols: 80, Rows: 6, Env: []string{"CLAUDE_CONFIG_DIR=/profile"},
-		Args: []string{"/bin/sh", "-c", `echo "cc=[$CLAUDECODE$CLAUDE_CODE_CHILD_SESSION] dir=[$CLAUDE_CONFIG_DIR]"; sleep 0.3`}})
+		Args: []string{"/bin/sh", "-c", `echo "cc=[$CLAUDECODE$CLAUDE_CODE_CHILD_SESSION] dir=[$CLAUDE_CONFIG_DIR] bash=[$CLAUDE_CODE_GIT_BASH_PATH]"; sleep 0.3`}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestSpawnEnvDropsNestingAndTakesProfile(t *testing.T) {
 		}
 	}
 	got := ansi.Strip(p.screen().Lines[0])
-	if !strings.HasPrefix(got, "cc=[] dir=[/profile]") {
+	if !strings.HasPrefix(got, "cc=[] dir=[/profile] bash=[/git/bash]") {
 		t.Fatalf("env line: %q", got)
 	}
 	s.close(id)

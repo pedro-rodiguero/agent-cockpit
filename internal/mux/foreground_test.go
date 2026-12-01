@@ -89,13 +89,19 @@ func TestRedrawAfterResizeIsNotActivity(t *testing.T) {
 	}
 	s := newServer()
 	id, err := s.spawn(Msg{Agent: "shell", Cwd: t.TempDir(), Cols: 40, Rows: 6,
-		Args: []string{"/bin/sh", "-c", "trap 'echo redrawn' WINCH; while :; do sleep 0.1; done"}})
+		Args: []string{"/bin/sh", "-c", "trap 'echo redrawn' WINCH; echo ready; while :; do sleep 0.1; done"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.close(id)
 	p := s.get(id)
-	time.Sleep(300 * time.Millisecond)
+	// A resize before the trap is set is ignored, so wait for the shell to say it is ready, however slow the machine.
+	for end := time.Now().Add(5 * time.Second); !strings.Contains(strings.Join(p.screen().Lines, "\n"), "ready"); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the shell never started")
+		}
+	}
+	time.Sleep(100 * time.Millisecond)
 	p.mu.Lock()
 	before := p.lastIO
 	p.mu.Unlock()

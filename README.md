@@ -61,7 +61,7 @@ own, shows each one as a card with its live conversation, and keeps what needs y
   Dock icon, and stays in the menu bar when the window is closed: `◆ ▲1 ●3`, a list of sessions, and a
   macOS notification when a session starts waiting, looks stuck, or finishes a turn that took more
   than a minute; clicking it shows that session in the dashboard. `⌥Space` brings the dashboard up
-  from any app and puts it away again. Opening the app from Spotlight or the Dock opens the dashboard.
+  from any app and puts it away again. Opening the app from Spotlight or the Dock opens the dashboard. On its first launch the app asks for everything macOS will want from it in one go (the Desktop, Documents and Downloads folders, control of Terminal and iTerm2, notifications), before the dashboard starts, instead of one dialog at a time while you work; **Permissions…** in its menu shows them again. `scripts/install.sh` signs the app with a certificate made for this Mac, kept in a keychain of its own, so macOS remembers those answers when the app is rebuilt.
 
 ## Requirements
 

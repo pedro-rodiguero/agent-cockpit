@@ -290,6 +290,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
     let settings = CockpitSettings()
     lazy var dashboard = DashboardWindow(cockpit: cockpit, settings: settings)
     lazy var settingsWindow = SettingsWindow(settings: settings, cockpit: cockpit)
+    lazy var permissions = PermissionsWindow()
     /// Pending restart of the dashboard after a change to settings it reads only at startup.
     var restart: DispatchWorkItem?
     let hotKey = HotKey()
@@ -306,14 +307,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
         render()
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // A new identity (a first install, or an ad-hoc rebuild) has been granted nothing: everything
+        // macOS will ask is asked together, before the dashboard starts touching folders and tabs.
+        let offer = Permissions.shouldOffer
+        if !offer {
+            center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
         poll()
         let timer = Timer(timeInterval: Tuning.pollInterval, repeats: true) { [weak self] _ in self?.poll() }
         RunLoop.main.add(timer, forMode: .common) // keep ticking while the menu is open
         self.timer = timer
         // The LaunchAgent starts the app at login with --background; opened any other way (Spotlight,
         // Finder, the Dock) it was asked for, so it shows the dashboard.
-        if !CommandLine.arguments.contains("--background") {
+        let showDashboard = !CommandLine.arguments.contains("--background")
+        if offer {
+            permissions.onClose = { [weak self] in if showDashboard { self?.dashboard.show() } }
+            permissions.show()
+        } else if showDashboard {
             dashboard.show()
         }
     }
@@ -450,6 +460,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
+        let perms = NSMenuItem(title: "Permissions…", action: #selector(openPermissions), keyEquivalent: "")
+        perms.target = self
+        menu.addItem(perms)
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -549,6 +562,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
     }
 
     @objc func openSettings() { settingsWindow.show() }
+    @objc func openPermissions() { permissions.show() }
 
     /// Opening the app again (from Finder, Spotlight or the Dock) shows the dashboard window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -603,8 +617,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
         }
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
+        let perms = NSMenuItem(title: "Permissions…", action: #selector(openPermissions), keyEquivalent: "")
+        perms.target = self
         submenu("Agent Cockpit", [
             prefs,
+            perms,
             .separator(),
             NSMenuItem(title: "Hide Agent Cockpit", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
         ])

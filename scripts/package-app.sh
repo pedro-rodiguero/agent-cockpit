@@ -38,7 +38,7 @@ cat >"$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Open the cockpit dashboard in Terminal.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Go to a session's Terminal or iTerm2 tab, name the tabs, and open the dashboard in Terminal.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$APP/Contents/MacOS/cockpit"

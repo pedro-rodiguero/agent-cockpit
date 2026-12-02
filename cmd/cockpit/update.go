@@ -38,6 +38,31 @@ type updater struct {
 	// executable to replace.
 	current, goos, goarch, exe string
 	out                        io.Writer
+	// dpkgList is the list of files the agent-cockpit package installed, to leave an apt install to apt.
+	dpkgList string
+}
+
+// dpkgList is where dpkg records the files of the agent-cockpit package.
+const dpkgList = "/var/lib/dpkg/info/agent-cockpit.list"
+
+// aptUpgrade is how a cockpit installed with apt is updated.
+const aptUpgrade = "sudo apt update && sudo apt install --only-upgrade agent-cockpit"
+
+// fromApt says whether the agent-cockpit package installed the running cockpit.
+func (u updater) fromApt() bool {
+	if u.dpkgList == "" {
+		return false
+	}
+	list, err := os.ReadFile(u.dpkgList)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(list), "\n") {
+		if line == u.exe {
+			return true
+		}
+	}
+	return false
 }
 
 type release struct {
@@ -67,7 +92,7 @@ func runUpdate(args []string) error {
 		api = strings.TrimRight(v, "/")
 	}
 	u := updater{api: api, token: os.Getenv("GITHUB_TOKEN"), client: &http.Client{Timeout: 2 * time.Minute},
-		current: version, goos: runtime.GOOS, goarch: runtime.GOARCH, exe: exe, out: os.Stdout}
+		current: version, goos: runtime.GOOS, goarch: runtime.GOARCH, exe: exe, out: os.Stdout, dpkgList: dpkgList}
 	return u.run(*check, *force)
 }
 
@@ -80,6 +105,11 @@ func (u updater) run(check, force bool) error {
 	released := isRelease(u.current)
 	if released && !newer(rel.Tag, u.current) {
 		fmt.Fprintf(u.out, "cockpit %s is the latest release\n", u.current)
+		return nil
+	}
+	if u.fromApt() {
+		// Replacing a file apt installed would leave apt believing in a version that is not there.
+		fmt.Fprintf(u.out, "cockpit %s is out: this is %s, installed with apt · update it with apt:\n  %s\n", rel.Tag, u.current, aptUpgrade)
 		return nil
 	}
 	if check {

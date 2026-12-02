@@ -113,7 +113,8 @@ if there is one) with the latest release, after checking it against `SHA256SUMS`
 only says whether there is a newer one. Where cockpit sits in a folder you cannot write to, run it with
 `sudo`. It leaves Agent Cockpit.app alone, since changing it would break its signature: download the new
 `.zip`, or run `./scripts/install.sh` again from your checkout. A build from source updates from its
-checkout too (`git pull` and the install script); `-force` replaces it with the release anyway.
+checkout too (`git pull` and the install script); `-force` replaces it with the release anyway. Installed with apt, it
+is apt's to update: `cockpit update` says so and shows the command.
 
 ## Use
 

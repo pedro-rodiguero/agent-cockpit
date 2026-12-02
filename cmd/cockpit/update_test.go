@@ -253,3 +253,22 @@ func TestUpdateLeavesTheMacAppAlone(t *testing.T) {
 		t.Fatal("the app should not be changed")
 	}
 }
+
+func TestUpdateLeavesAnAptInstallToApt(t *testing.T) {
+	srv := fakeRelease{tag: "v0.3.0", archive: "cockpit-v0.3.0-linux-amd64.tar.gz", files: map[string]string{"cockpit": "new"}}.serve(t)
+	exe := installed(t, "", false)
+	u, out := newUpdater(srv, "v0.2.1", "linux", exe)
+	u.dpkgList = filepath.Join(t.TempDir(), "agent-cockpit.list")
+	if err := os.WriteFile(u.dpkgList, []byte("/.\n/usr/bin\n"+exe+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.run(false, true); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, exe) != "old" {
+		t.Fatal("a file apt installed was replaced")
+	}
+	if !strings.Contains(out.String(), "apt install --only-upgrade agent-cockpit") {
+		t.Fatalf("output %q", out.String())
+	}
+}

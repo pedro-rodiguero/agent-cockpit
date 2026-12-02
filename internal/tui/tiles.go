@@ -81,6 +81,9 @@ func (t tile) name() string {
 		return t.sess.Name
 	}
 	if t.pane != nil {
+		if c, ok := paneSSH(*t.pane); ok && t.pane.Agent == "ssh" {
+			return c.host
+		}
 		return filepath.Base(t.pane.Cwd)
 	}
 	return "?"
@@ -125,7 +128,8 @@ func (t tile) place(now time.Time) place {
 		return inInbox
 	case t.pane != nil && t.pane.Exited:
 		return inEnded
-	case t.parked && !t.needsYou():
+	case t.parked && (!t.needsYou() || t.pane == nil):
+		// A session set aside stays there even on an old question: a new prompt brings it back.
 		return inParked
 	case t.pane == nil && t.state() == model.Idle && now.Sub(since(t)) > quietAfter:
 		return inQuiet
@@ -148,6 +152,8 @@ type placing struct {
 	parked map[string]bool      // paneIdentity → in the rail: set aside by hand, or a quiet SSH connection
 	woke   map[string]time.Time // pane ID → when the person last brought the pane back or typed into it
 	order  map[string]int       // identity → the position the person gave the card in the grid
+
+	asideSessions map[string]string // session ID → set aside in the rail (see parking.AsideSessions)
 }
 
 // buildTiles merges collected sessions with the server's panes. A pane whose process is a session's
@@ -182,7 +188,8 @@ func buildTiles(sessions []model.Session, panes []mux.PaneInfo, view viewKind, n
 	var rest []tile
 	for i := range sessions {
 		if !merged[i] {
-			rest = append(rest, tile{key: sessions[i].ID, sess: &sessions[i]})
+			_, aside := pl.asideSessions[sessions[i].ID]
+			rest = append(rest, tile{key: sessions[i].ID, sess: &sessions[i], parked: aside})
 		}
 	}
 	if view == gridView {

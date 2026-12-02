@@ -35,6 +35,8 @@ Usage:
   cockpit config           print the settings in effect, what was detected, and the settings file's path
   cockpit select <id>      select a session in the dashboards that are open
   cockpit todo             the to-do list: list, add, done, reopen (cockpit todo help)
+  cockpit update [-check]  install the latest release in place of this cockpit, or only say if there is one
+  cockpit suggest [text]   send a suggestion: opens it as a GitHub issue in the browser
   cockpit version          print the version
 
 Dashboard flags:
@@ -42,6 +44,7 @@ Dashboard flags:
   -no-labels     don't write session state into terminal tab titles
   -list          start in the list view instead of the grid
   -select <id>   select this session once it shows up
+  -window        Windows: make the console window the app's, with its icon, title and size
 
 Settings: <user config dir>/agent-cockpit/config.json (see docs/configuration.md). These variables
 override it:
@@ -52,6 +55,8 @@ override it:
 
 External sources: any executable named cockpit-source-<name> on PATH. See docs/sources.md.
 `
+
+//go:generate go run ../../internal/winres/cmd/syso -ico ../../packaging/windows/cockpit.ico
 
 func main() {
 	args := os.Args[1:]
@@ -77,6 +82,10 @@ func main() {
 		err = runSelect(args)
 	case "todo":
 		err = runTodo(args)
+	case "update":
+		err = runUpdate(args)
+	case "suggest":
+		err = runSuggest(args)
 	case "version", "--version":
 		fmt.Println(version)
 	case "help", "-h", "--help":
@@ -97,10 +106,14 @@ func runDashboard(args []string) error {
 	noLabels := fs.Bool("no-labels", false, "")
 	list := fs.Bool("list", false, "")
 	sel := fs.String("select", "", "")
+	window := fs.Bool("window", false, "")
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	_ = fs.Parse(args)
+	if *window {
+		setupWindow()
+	}
 	file := settings()
-	return tui.Run(source.Default(file), tui.Options{Interval: *interval, LabelTabs: !*noLabels, Grid: !*list, Settings: file, Select: *sel})
+	return tui.Run(source.Default(file), tui.Options{Interval: *interval, LabelTabs: !*noLabels, Grid: !*list, Settings: file, Select: *sel, Version: version})
 }
 
 // runPanes prints the server's panes. It never starts a server: with none running there are no panes.
@@ -154,8 +167,12 @@ func runPanes(args []string) error {
 	return nil
 }
 
+// runJSON prints a snapshot: the one an open dashboard just took, or else one collected now.
 func runJSON() error {
-	snap := source.Default(settings()).Collect(context.Background())
+	snap, ok := source.LoadShared(source.SharedSnapshotPath(), time.Now())
+	if !ok {
+		snap = source.Default(settings()).Collect(context.Background())
+	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(snap)

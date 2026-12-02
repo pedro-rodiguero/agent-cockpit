@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -80,6 +81,8 @@ func (a *App) compose() ([]string, cursor) {
 		body = helpBody(w, h-headerRows-footerRows)
 	case a.doc != nil:
 		body = a.docBody(w, h-headerRows-footerRows)
+	case a.picker != nil:
+		body = a.pickerBody(w, h-headerRows-footerRows)
 	case a.view == gridView:
 		body, cur = a.gridBody()
 	default:
@@ -146,6 +149,8 @@ func (a *App) viewInfo() string {
 	switch {
 	case a.view == gridView && a.zoom:
 		info = "grid · zoom"
+	case a.view == gridView && l.free:
+		info = "free layout"
 	case a.view == gridView:
 		info = fmt.Sprintf("grid %d×%d", l.cols, l.rows)
 	default:
@@ -156,6 +161,9 @@ func (a *App) viewInfo() string {
 	}
 	if a.onlyAttn {
 		info += " · needs me only"
+	}
+	if a.railHidden > 0 {
+		info += fmt.Sprintf(" · rail hidden (%d) · b", a.railHidden)
 	}
 	return info
 }
@@ -182,40 +190,47 @@ func (a *App) gridBody() ([]string, cursor) {
 	}
 	sel := a.cur()
 	held, target := a.moving()
-	for r := 0; r < l.rows && l.count > 0; r++ {
-		var cells [][]string
-		rowH, used := l.cell(r*l.cols).h, 0
-		for c := 0; c < l.cols; c++ {
-			k := r*l.cols + c
-			if k >= l.count {
-				break
-			}
-			box := l.cell(k)
-			i := l.first + k
-			drop := dropNone
-			switch i {
-			case held:
-				drop = dropHeld
-			case target:
-				drop = dropTarget
-			}
-			lines, cc := a.renderTile(a.tiles[i], box.w, box.h, i == sel, k+1, drop)
-			if cc.show {
-				cur = cursor{x: box.x + cc.x, y: box.y + cc.y, show: true}
-			}
-			cells = append(cells, lines)
-			used += box.w
+	// Each card is drawn into its box, and each screen row is the cards that cross it, left to right:
+	// the boxes tile the grid, in rows or in any free layout.
+	type drawn struct {
+		box   rect
+		lines []string
+	}
+	cards := make([]drawn, 0, l.count)
+	for k := 0; k < l.count; k++ {
+		box := l.cell(k)
+		i := l.first + k
+		drop := dropNone
+		switch i {
+		case held:
+			drop = dropHeld
+		case target:
+			drop = dropTarget
 		}
-		for y := 0; y < rowH; y++ {
-			var sb strings.Builder
-			for _, cell := range cells {
-				sb.WriteString(cell[y])
-			}
-			if used < l.gridW {
-				sb.WriteString(paint(cInk, cBg, strings.Repeat(" ", l.gridW-used)))
-			}
-			out = append(out, sb.String())
+		lines, cc := a.renderTile(a.tiles[i], box.w, box.h, i == sel, k+1, drop)
+		if cc.show {
+			cur = cursor{x: box.x + cc.x, y: box.y + cc.y, show: true}
 		}
+		cards = append(cards, drawn{box, lines})
+	}
+	sort.Slice(cards, func(i, j int) bool { return cards[i].box.x < cards[j].box.x })
+	for y := l.bodyTop; l.count > 0 && y < l.bodyTop+l.bodyH; y++ {
+		var sb strings.Builder
+		x := 0
+		for _, c := range cards {
+			if y < c.box.y || y >= c.box.y+c.box.h || c.box.x < x {
+				continue
+			}
+			if c.box.x > x {
+				sb.WriteString(paint(cInk, cBg, strings.Repeat(" ", c.box.x-x)))
+			}
+			sb.WriteString(c.lines[y-c.box.y])
+			x = c.box.x + c.box.w
+		}
+		if x < l.gridW {
+			sb.WriteString(paint(cInk, cBg, strings.Repeat(" ", l.gridW-x)))
+		}
+		out = append(out, sb.String())
 	}
 	for len(out) < l.bodyH {
 		out = append(out, pad("", l.gridW, cBg))
@@ -338,11 +353,18 @@ func (a *App) footer(w, y int) (string, cursor) {
 	held, target := a.moving()
 	switch {
 	case held >= 0 && target >= 0:
-		foot += paint(cGoldHi, cBg, fit("release to swap "+a.tiles[held].name()+" with "+a.tiles[target].name(), w-2))
+		what := "swap " + a.tiles[held].name() + " with " + a.tiles[target].name()
+		if _, s := a.dropSpot(held, a.drag.x, a.drag.y); s != onCenter {
+			what = "put " + a.tiles[held].name() + " " + s.where() + " of " + a.tiles[target].name()
+			if s == onTop || s == onBottom {
+				what = "put " + a.tiles[held].name() + " " + s.where() + " " + a.tiles[target].name()
+			}
+		}
+		foot += paint(cGoldHi, cBg, fit("release to "+what, w-2))
 	case held >= 0:
-		foot += paint(cGoldHi, cBg, fit("moving "+a.tiles[held].name(), w/2)) + paint(cFaint, cBg, "   drop it on another card to swap places · release here to leave it")
+		foot += paint(cGoldHi, cBg, fit("moving "+a.tiles[held].name(), w/2)) + paint(cFaint, cBg, "   on another card's middle it swaps, on an edge it goes on that side · release here to leave it")
 	case a.mode == insertMode:
-		foot += paint(cGoldHi, cBg, "typing into the agent   ") + key("ctrl-q", "back to cockpit")
+		foot += paint(cGoldHi, cBg, "typing into the agent   ") + key("ctrl-q", "back to cockpit") + key("ctrl-n", "new pane")
 		if a.zoom {
 			foot += key("esc", "all panes")
 		} else {
@@ -352,6 +374,8 @@ func (a *App) footer(w, y int) (string, cursor) {
 		foot += key("any key", "closes this")
 	case a.doc != nil:
 		foot += a.docFooterKeys(key)
+	case a.picker != nil:
+		foot += pickerFooterKeys(key)
 	default:
 		foot += a.footerKeys(w, key)
 	}
@@ -380,7 +404,7 @@ func (a *App) footerKeys(w int, key func(k, d string) string) string {
 	if a.view == gridView {
 		otherView = "list"
 	}
-	general := []keyHint{{"n", "new pane"}, {"+", "task"}, {"!", "next needing me"}, {"v", otherView}, {"q", "quit"}}
+	general := []keyHint{{"n", "new pane"}, {"+", "task"}, {"!", "next needing me"}, {"v", otherView}, {"q", "quit"}, {"S", "suggest"}}
 	tail := key("?", "keys")
 	out := own
 	for _, k := range general {
@@ -408,7 +432,10 @@ func (a *App) footerMessage() string {
 // field highlighted and always in view.
 func matchList(pr *prompt, room int) string {
 	item := func(i int) string {
-		name := matchName(pr.matches[i])
+		name := pr.matches[i]
+		if !pr.ssh {
+			name = matchName(name)
+		}
 		if pr.cycling && i == pr.at {
 			return paintBold(cBg, cGold, " "+name+" ")
 		}
@@ -458,7 +485,14 @@ func (a *App) promptLine(w, y int) (string, cursor) {
 				line += paint(cMuted, cPanel, " "+l.label+"  ")
 			}
 		}
-		line += paint(cGold, cPanel, "  dir ▸ ") + paint(cInk, cPanel, string(pr.text))
+		field, hint := "  dir ▸ ", "   ←→ agent · tab complete · ⏎ start · esc cancel"
+		if pr.ssh {
+			field, hint = "  host ▸ ", "   ←→ agent · tab complete · ⏎ connect · esc cancel"
+			if len(pr.hosts) == 0 {
+				hint = "   no hosts in ~/.ssh/config · type user@host · ⏎ connect"
+			}
+		}
+		line += paint(cGold, cPanel, field) + paint(cInk, cPanel, string(pr.text))
 		cur = cursor{x: width(line), y: y, show: true}
 		line += paint(cFaint, cPanel, pr.ghost())
 		switch {
@@ -466,10 +500,16 @@ func (a *App) promptLine(w, y int) (string, cursor) {
 			line += paint(cStuck, cPanel, "   "+pr.listErr)
 		case len(pr.matches) > 1:
 			line += matchList(pr, w-width(line))
+		case len(pr.matches) == 1 && pr.ghost() == "" && pr.matches[0] != filepath.ToSlash(string(pr.text)):
+			name := pr.matches[0] // a match the ghost cannot show: the name only contains what was typed
+			if !pr.ssh {
+				name = matchName(name)
+			}
+			line += paint(cFaint, cPanel, "   tab ▸ "+name)
 		default:
-			line += paint(cFaint, cPanel, "   ←→ agent · tab complete · ⏎ start · esc cancel")
+			line += paint(cFaint, cPanel, hint)
 		}
-	case promptReply, promptTask, promptFeedback:
+	case promptReply, promptTask, promptFeedback, promptSuggest:
 		line = paint(cGold, cPanel, " "+pr.label+" ▸ ")
 		// New lines show as ↵, and a text longer than the room shows its end, where the cursor is.
 		text := strings.ReplaceAll(string(pr.text), "\n", "↵")
@@ -479,8 +519,11 @@ func (a *App) promptLine(w, y int) (string, cursor) {
 		line += paint(cInk, cPanel, text)
 		cur = cursor{x: width(line), y: y, show: true}
 		hint := "   ⏎ send · alt-⏎ new line · esc cancel"
-		if pr.kind == promptTask {
+		switch pr.kind {
+		case promptTask:
 			hint = "   #group @date (today, tomorrow, 25/12) · ⏎ save · esc cancel"
+		case promptSuggest:
+			hint = "   ⏎ open as a GitHub issue · alt-⏎ new line · esc cancel"
 		}
 		if width(line)+width(hint) <= w {
 			line += paint(cFaint, cPanel, hint)

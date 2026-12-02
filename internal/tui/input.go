@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,15 +10,18 @@ import (
 	"github.com/pedro-rodiguero/agent-cockpit/internal/model"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/mux"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/peer"
+	"github.com/pedro-rodiguero/agent-cockpit/internal/suggest"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/term"
 )
 
-// leaveLetter with ctrl takes the keyboard back from a pane (ctrl-q), and zoomLetter with ctrl zooms in
-// or out of the pane being typed into (ctrl-z). Every other key goes to the agent, except Esc in a zoomed
-// pane, which goes back to all the panes.
+// leaveLetter with ctrl takes the keyboard back from a pane (ctrl-q), zoomLetter with ctrl zooms in or
+// out of the pane being typed into (ctrl-z), and newLetter with ctrl leaves it to start another pane
+// (ctrl-n). Every other key goes to the agent, except Esc in a zoomed pane, which goes back to all the
+// panes.
 const (
 	leaveLetter = "q"
 	zoomLetter  = "z"
+	newLetter   = "n"
 )
 
 // action is what a key does in navigation mode.
@@ -63,6 +67,11 @@ const (
 	actShrink
 	actEvenSizes
 	actCleanup
+	actFiles
+	actToggleRail
+	actFlipSplit
+	actInterrupt
+	actSuggest
 )
 
 // binding is a key as navigation mode sees it.
@@ -72,7 +81,7 @@ type binding struct {
 }
 
 var navBindings = map[binding]action{
-	{keyRune, "q"}: actQuit, {keyCtrl, "c"}: actQuit,
+	{keyRune, "q"}: actQuit, {keyCtrl, "c"}: actInterrupt,
 	{keyEsc, ""}:   actEscape,
 	{keyRune, "v"}: actToggleView,
 	{keyUp, ""}:    actUp, {keyRune, "k"}: actUp,
@@ -101,7 +110,11 @@ var navBindings = map[binding]action{
 	{keyRune, "e"}:   actEditTask,
 	{keyRune, "u"}:   actUndo,
 	{keyRune, "m"}:   actPlan,
+	{keyRune, "f"}:   actFiles,
+	{keyRune, "b"}:   actToggleRail,
+	{keyRune, "-"}:   actFlipSplit,
 	{keyRune, "s"}:   actAside,
+	{keyRune, "S"}:   actSuggest,
 	{keyShiftUp, ""}: actMoveUp, {keyRune, "K"}: actMoveUp,
 	{keyShiftDown, ""}: actMoveDown, {keyRune, "J"}: actMoveDown,
 	{keyShiftLeft, ""}: actMoveLeft, {keyRune, "H"}: actMoveLeft,
@@ -132,6 +145,10 @@ func cardNumber(k key) (int, bool) {
 // onKeys handles the keys of one read in order, each in the mode the previous one left.
 func (a *App) onKeys(keys []key) {
 	for _, k := range keys {
+		if k.isWindowKey() {
+			a.onWindowKey(k)
+			continue
+		}
 		if k.code == keyMouse {
 			a.onMouse(k.mouse)
 			a.relayout()
@@ -162,6 +179,10 @@ func (a *App) insertKey(k key) {
 		a.mode, a.zoom = navMode, false
 	case k.isCtrl(zoomLetter):
 		a.zoom = !a.zoom
+	case k.isCtrl(newLetter):
+		a.flushTyped()
+		a.mode, a.zoom = navMode, false
+		a.promptNewPane()
 	case k.code == keyEsc && a.zoom:
 		a.flushTyped()
 		a.mode, a.zoom = navMode, false
@@ -207,6 +228,10 @@ func (a *App) navKey(k key) {
 		a.docKey(k)
 		return
 	}
+	if a.picker != nil {
+		a.pickerKey(k)
+		return
+	}
 	if a.typesIntoZoomedPane(k) {
 		a.mode = insertMode
 		a.insertKey(k)
@@ -221,6 +246,11 @@ func (a *App) navKey(k key) {
 	switch navAction(k) {
 	case actQuit:
 		a.quit = true
+	case actSuggest:
+		a.promptSuggestion()
+	case actInterrupt:
+		// A terminal habit, and on Linux the reflex for copying: it must not end the dashboard.
+		a.say("ctrl-c does not quit: q does · selecting text with the mouse copies it")
 	case actEscape:
 		a.escape()
 	case actToggleView:
@@ -282,6 +312,12 @@ func (a *App) navKey(k key) {
 		a.undoComplete()
 	case actPlan:
 		a.openPlan()
+	case actFlipSplit:
+		a.flipSplit()
+	case actToggleRail:
+		a.toggleRail()
+	case actFiles:
+		a.openPicker()
 	case actAside:
 		a.toggleAside()
 	case actMoveUp:
@@ -395,6 +431,17 @@ func (a *App) move(dx, dy int) {
 		}
 		return
 	}
+	if l.free {
+		k := i - l.first
+		switch j := neighbour(l.cells[:l.count], k, dx, dy); {
+		case j >= 0:
+			a.selectIndex(l.first + j)
+		case dx > 0 && l.rail.w > 0:
+			a.gridSel = a.sel
+			a.selectIndex(a.indexIn(a.railSel, l.mainN, len(a.tiles), l.mainN))
+		}
+		return
+	}
 	lastInRow := (i-l.first)%l.cols == l.cols-1 || i == l.mainN-1
 	switch {
 	case dx > 0 && lastInRow && l.rail.w > 0:
@@ -477,8 +524,11 @@ func (a *App) reopen(t tile) {
 		return
 	}
 	old := t.pane
-	spec := mux.Msg{Op: mux.OpSpawn, Agent: old.Agent, Cwd: old.Cwd}
+	spec := mux.Msg{Op: mux.OpSpawn, Agent: old.Agent, Args: old.Args, Cwd: old.Cwd}
 	what := "started " + old.Agent + " again in " + tilde(old.Cwd)
+	if c, ok := paneSSH(*old); ok && old.Agent == "ssh" {
+		what = "connecting to " + c.host + " again"
+	}
 	if s, ok := a.paneSessions[old.ID]; ok {
 		if resumed, err := resumeSpec(s); err == nil {
 			spec, what = resumed, "resumed "+firstOf(s.Title, s.Name)
@@ -571,6 +621,10 @@ func (a *App) confirmClosePane() {
 	t, ok := a.selected()
 	if ok && t.ownTask() {
 		a.confirmDeleteTask(t)
+		return
+	}
+	if ok && t.pane == nil && t.sess != nil && !t.isTask() {
+		a.confirmHideSession(t)
 		return
 	}
 	if !ok || t.pane == nil {
@@ -709,6 +763,7 @@ const (
 	promptConfirm                    // a yes/no question
 	promptTask                       // a task of the to-do list, new or edited
 	promptFeedback                   // feedback on the open document, for its session
+	promptSuggest                    // a suggestion for cockpit itself
 )
 
 type prompt struct {
@@ -735,12 +790,37 @@ type prompt struct {
 	cycling    bool
 	at         int
 	before     string
+	// With ssh chosen the field takes a host instead, completed from hosts; other keeps what the
+	// field held for the other kind of agent, to give it back when the person switches again.
+	ssh   bool
+	hosts []string
+	other []rune
 }
 
 // refreshMatches lists the directories the typed path completes to, unless that is already done.
 func (pr *prompt) refreshMatches() {
-	if t := string(pr.text); t != pr.matchedFor {
+	t := string(pr.text)
+	switch {
+	case t == pr.matchedFor:
+	case pr.ssh:
+		pr.matches, pr.matchedFor, pr.listErr = hostMatches(pr.hosts, t), t, ""
+	default:
 		pr.matches, pr.matchedFor, pr.listErr = dirMatches(t), t, listProblem(t)
+	}
+}
+
+// chooseAgent selects launcher i of ls. Moving between ssh and the agents that start in a folder swaps
+// what the field holds, a host or a folder.
+func (pr *prompt) chooseAgent(ls []launcher, i int) {
+	pr.agent = i
+	if ssh := ls[i].agent == "ssh"; ssh != pr.ssh {
+		pr.ssh = ssh
+		pr.text, pr.other = pr.other, pr.text
+		if ssh && pr.hosts == nil {
+			home, _ := os.UserHomeDir()
+			pr.hosts = sshHosts(home)
+		}
+		pr.matchedFor = "\x00"
 	}
 }
 
@@ -782,7 +862,9 @@ func (pr *prompt) ghost() string {
 // insert adds typed or pasted text; control characters (a pasted newline) become spaces so the prompt
 // stays on one line.
 // multiline reports whether the prompt takes several lines: messages for a session do.
-func (pr *prompt) multiline() bool { return pr.kind == promptReply || pr.kind == promptFeedback }
+func (pr *prompt) multiline() bool {
+	return pr.kind == promptReply || pr.kind == promptFeedback || pr.kind == promptSuggest
+}
 
 func (pr *prompt) insert(s string) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
@@ -874,9 +956,9 @@ func (a *App) pathKey(pr *prompt, k key) {
 		pr.tab(-1)
 		return
 	case k.code == keyUp || k.code == keyLeft || k.code == keyShiftTab:
-		pr.agent = (pr.agent + len(a.launchers) - 1) % len(a.launchers)
+		pr.chooseAgent(a.launchers, (pr.agent+len(a.launchers)-1)%len(a.launchers))
 	case k.code == keyDown || k.code == keyRight:
-		pr.agent = (pr.agent + 1) % len(a.launchers)
+		pr.chooseAgent(a.launchers, (pr.agent+1)%len(a.launchers))
 	case k.code == keyBackspace:
 		if len(pr.text) > 0 {
 			pr.text = pr.text[:len(pr.text)-1]
@@ -923,7 +1005,11 @@ func (a *App) submit() {
 	text := strings.TrimSpace(string(pr.text))
 	switch pr.kind {
 	case promptNew:
-		a.startPane(a.launchers[pr.agent], text)
+		if pr.ssh {
+			a.startSSH(text)
+		} else {
+			a.startPane(a.launchers[pr.agent], text)
+		}
 	case promptReply:
 		a.closePrompt()
 		if text != "" {
@@ -939,8 +1025,40 @@ func (a *App) submit() {
 		if text != "" {
 			a.saveTask(pr.taskID, pr.group, text)
 		}
+	case promptSuggest:
+		a.closePrompt()
+		if text != "" {
+			a.sendSuggestion(text)
+		}
 	}
 }
+
+// promptSuggestion asks for a suggestion about cockpit itself.
+func (a *App) promptSuggestion() {
+	a.openPrompt(&prompt{kind: promptSuggest, label: "suggestion for cockpit"})
+}
+
+// sendSuggestion opens the suggestion as a prefilled GitHub issue, to be read and sent from the browser.
+// Where no browser opens (over SSH, say) the link is copied instead.
+func (a *App) sendSuggestion(text string) {
+	link := suggest.URL(text, a.opts.Version)
+	a.goSafe(func() {
+		if err := openURL(link); err == nil {
+			a.post(event{kind: evFlash, msg: "suggestion opened in the browser: send it from there · thanks!"})
+			return
+		}
+		if err := clipboard(link); err != nil && !errors.Is(err, errUnconfirmed) {
+			a.post(event{kind: evFlash, msg: "could not open the browser or copy the link: " + err.Error()})
+			return
+		}
+		a.post(event{kind: evFlash, msg: "no browser here: the suggestion's link is copied, open it to send it"})
+	})
+}
+
+// openURL opens a link in the browser; tests swap it.
+var openURL = defaultOpenURL
+
+var defaultOpenURL = term.Open
 
 // startPane spawns l in the directory typed. An invalid one keeps the prompt open to be corrected.
 func (a *App) startPane(l launcher, typed string) {
@@ -954,6 +1072,21 @@ func (a *App) startPane(l launcher, typed string) {
 	if a.send(mux.Msg{Op: mux.OpSpawn, Agent: l.agent, Env: profileEnv(l.profile), Cwd: dir, Cols: cols, Rows: rows}) {
 		a.rememberPaneDir(dir)
 		a.say("starting " + l.label + " in " + tilde(dir) + "…")
+	}
+}
+
+// startSSH opens a pane connected to the host typed, from the home folder. Nothing typed keeps the
+// prompt open.
+func (a *App) startSSH(typed string) {
+	args := sshArgs(typed)
+	if len(args) == 0 {
+		a.say("type a host to connect to")
+		return
+	}
+	a.closePrompt()
+	cols, rows := a.newPaneSize()
+	if a.send(mux.Msg{Op: mux.OpSpawn, Agent: "ssh", Args: args, Cols: cols, Rows: rows}) {
+		a.say("connecting to " + strings.Join(args, " ") + "…")
 	}
 }
 

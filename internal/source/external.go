@@ -31,6 +31,10 @@ type External struct {
 	Path  string
 	Every time.Duration
 	Keep  time.Duration
+	// Cache, when set, is a folder where the last result and the time of the next run are kept, so every
+	// cockpit process shares them. The menu bar app runs `cockpit json` every few seconds, a new process
+	// each time: without the folder each of those ran every source again, whatever Every says.
+	Cache string
 
 	mu      sync.Mutex
 	last    []model.Session
@@ -46,16 +50,89 @@ func (e *External) Name() string {
 func (e *External) Collect(ctx context.Context, env *Env) ([]model.Session, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if env.Now.Before(e.nextRun) {
+	if env.Now.Before(e.nextRun) || e.ranElsewhere(env.Now) {
 		return e.cached(env.Now), nil
 	}
 	e.nextRun = env.Now.Add(e.Every)
+	e.share() // before the run: a process that looks while it lasts waits for this one's result
 	got, err := e.run(ctx)
 	if err != nil {
 		return e.cached(env.Now), err
 	}
 	e.last, e.lastOK = got, env.Now
+	e.share()
 	return got, nil
+}
+
+// externalRuns is what cockpit processes tell each other about one source, in a file in External.Cache.
+type externalRuns struct {
+	Next     time.Time       `json:"next"`     // no process runs the program before this
+	OK       time.Time       `json:"ok"`       // when Sessions were read
+	Sessions []model.Session `json:"sessions"` // the last good result
+}
+
+func (e *External) sharedPath() string {
+	return filepath.Join(e.Cache, "source-"+e.Name()+".json")
+}
+
+// ranElsewhere takes over the last good result another process left, when it is newer than this one's,
+// and reports whether that process ran the program recently enough that this one should not.
+func (e *External) ranElsewhere(now time.Time) bool {
+	if e.Cache == "" {
+		return false
+	}
+	data, err := os.ReadFile(e.sharedPath())
+	if err != nil {
+		return false
+	}
+	var st externalRuns
+	if json.Unmarshal(data, &st) != nil {
+		return false
+	}
+	if st.OK.After(e.lastOK) {
+		e.last, e.lastOK = st.Sessions, st.OK
+	}
+	// A time further ahead than Every was written by a clock that has since been set back.
+	if !now.Before(st.Next) || st.Next.Sub(now) > e.Every {
+		return false
+	}
+	e.nextRun = st.Next
+	return true
+}
+
+// share writes down the last good result and when the program may run next. A cache that cannot be
+// written costs extra runs, nothing else, so errors are ignored.
+func (e *External) share() {
+	if e.Cache == "" {
+		return
+	}
+	data, err := json.Marshal(externalRuns{Next: e.nextRun, OK: e.lastOK, Sessions: e.last})
+	if err != nil {
+		return
+	}
+	_ = writeFileAtomic(e.sharedPath(), data)
+}
+
+// writeFileAtomic replaces path with data in one step, so a reader never sees half a file.
+func writeFileAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(data)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }
 
 func (e *External) cached(now time.Time) []model.Session {

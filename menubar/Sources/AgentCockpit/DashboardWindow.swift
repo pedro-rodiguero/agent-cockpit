@@ -17,6 +17,16 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
     /// reads as one surface.
     private var titleTint: NSView?
     private var appearanceObservation: NSKeyValueObservation?
+    /// What the dashboard was last told about where the window is, so each change is sent once.
+    private var toldPlace: WindowPlace = .front
+    private var rendererObservation: NSObjectProtocol?
+    /// The pending attempt to draw on the GPU again, after SwiftTerm fell back to the CPU.
+    private var gpuRetry: DispatchWorkItem?
+    private var gpuRetryDelay = GPURetry.first
+    /// When the GPU renderer was last turned on, to tell one that held from one that failed at once.
+    private var gpuSince = Date.distantPast
+    /// The wait is over but nobody could see the window: the attempt happens when it shows again.
+    private var gpuRetryDue = false
 
     init(cockpit: String, settings: CockpitSettings) {
         self.cockpit = cockpit
@@ -43,6 +53,7 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
     /// unaffected: they live in the pane server.
     func restart() {
         guard let w = window, let old = terminal else { return }
+        stopWatchingRenderer()
         old.processDelegate = nil
         old.terminate()
         let t = makeTerminal(frame: old.frame)
@@ -51,6 +62,7 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
         terminal = t
         apply()
         start(t)
+        toldPlace = .front
         w.makeFirstResponder(t)
     }
 
@@ -118,11 +130,69 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
         // first and last that changed, so a frame touching the clock and a card near the bottom
         // repainted the whole window on the CPU: most of a core while agents print. Without Metal the
         // view keeps that renderer.
+        gpuRetryDelay = GPURetry.first
+        drawOnGPU(t)
+        watchRenderer(of: t)
+    }
+
+    // MARK: Drawing on the GPU
+
+    /// How long to wait before drawing on the GPU again after SwiftTerm stopped.
+    private enum GPURetry {
+        static let first: TimeInterval = 30
+        static let longest: TimeInterval = 600
+        /// A renderer that lasted this long had recovered; the next failure starts from `first` again.
+        static let settled: TimeInterval = 300
+    }
+
+    private func drawOnGPU(_ t: LocalProcessTerminalView) {
         do {
             try t.setUseMetal(true)
+            gpuSince = Date()
         } catch {
             NSLog("Agent Cockpit: Metal rendering unavailable, drawing on the CPU: \(error)")
         }
+    }
+
+    /// SwiftTerm stops using the GPU for good when two frames within thirty seconds each take over a
+    /// second to reach the screen, which is what a Mac out of CPU does to them. It then draws on the
+    /// CPU until the view is replaced: one busy minute left the dashboard on a fifth of a core for the
+    /// rest of the day. So the GPU is tried again, after a wait that doubles while it keeps failing.
+    private func watchRenderer(of t: LocalProcessTerminalView) {
+        rendererObservation = NotificationCenter.default.addObserver(
+            forName: .terminalViewMetalRendererStatusDidChange, object: t, queue: .main
+        ) { [weak self, weak t] _ in
+            // Posted for every frame too; only the fall back to the CPU matters here.
+            guard let self, let t, t.metalRendererStatus.state == .fellBackToCoreGraphics, self.gpuRetry == nil else { return }
+            if Date().timeIntervalSince(self.gpuSince) >= GPURetry.settled { self.gpuRetryDelay = GPURetry.first }
+            let wait = self.gpuRetryDelay
+            self.gpuRetryDelay = min(wait * 2, GPURetry.longest)
+            NSLog("Agent Cockpit: drawing on the CPU, trying the GPU again in \(Int(wait))s")
+            let work = DispatchWorkItem { [weak self] in
+                self?.gpuRetryDue = true
+                self?.retryGPUIfDue()
+            }
+            self.gpuRetry = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+        }
+    }
+
+    /// Turns the GPU renderer back on once its wait is over and the window can be seen. A window out of
+    /// sight has no frame to show whether the renderer works, and cockpit draws nothing for it anyway.
+    private func retryGPUIfDue() {
+        guard gpuRetryDue, let w = window, let t = terminal, !t.isUsingMetalRenderer else { return }
+        guard !w.isMiniaturized, w.occlusionState.contains(.visible) else { return }
+        gpuRetryDue = false
+        gpuRetry = nil
+        drawOnGPU(t)
+    }
+
+    private func stopWatchingRenderer() {
+        if let rendererObservation { NotificationCenter.default.removeObserver(rendererObservation) }
+        rendererObservation = nil
+        gpuRetry?.cancel()
+        gpuRetry = nil
+        gpuRetryDue = false
     }
 
     private func makeTerminal(frame: NSRect) -> LocalProcessTerminalView {
@@ -175,13 +245,57 @@ final class DashboardWindow: NSObject, NSWindowDelegate, LocalProcessTerminalVie
         return env.map { "\($0.key)=\($0.value)" }
     }
 
+    // MARK: Where the window is
+
+    /// Where the window is, as the dashboard draws for it: at full rate in front, slowly when it shows
+    /// behind other windows, and not at all when nobody can see it. SwiftTerm lays out every row between
+    /// the first and the last that changed for each frame, which for the dashboard (a header at the top,
+    /// cards everywhere) is nearly the whole window, ten times a second while agents print. A window
+    /// left open behind others or minimized kept a core busy and the Mac hot for hours.
+    enum WindowPlace: String {
+        case front = "\u{1b}[I"     // focus in, as xterm reports it
+        case behind = "\u{1b}[O"    // focus out
+        case hidden = "\u{1b}[1O"   // cockpit's own variant: nobody can see the window
+    }
+
+    /// Tells the dashboard where the window is now, when that changed. The bytes go to cockpit's input
+    /// directly, not through the view, which would treat them as typing.
+    private func tellPlace() {
+        guard let w = window, let t = terminal, t.process?.running == true else { return }
+        let place: WindowPlace
+        if w.isMiniaturized || !w.occlusionState.contains(.visible) {
+            place = .hidden
+        } else if w.isKeyWindow {
+            place = .front
+        } else {
+            place = .behind
+        }
+        guard place != toldPlace else { return }
+        toldPlace = place
+        t.process.send(data: ArraySlice(Array(place.rawValue.utf8)))
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        tellPlace()
+        retryGPUIfDue()
+    }
+    func windowDidBecomeKey(_ notification: Notification) { tellPlace() }
+    func windowDidResignKey(_ notification: Notification) { tellPlace() }
+    func windowDidMiniaturize(_ notification: Notification) { tellPlace() }
+    func windowDidDeminiaturize(_ notification: Notification) {
+        tellPlace()
+        retryGPUIfDue()
+    }
+
     // MARK: NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
         appearanceObservation = nil
+        stopWatchingRenderer()
         terminal?.processDelegate = nil
         terminal?.terminate()
         terminal = nil
+        toldPlace = .front
         blur = nil
         titleTint = nil
         window = nil

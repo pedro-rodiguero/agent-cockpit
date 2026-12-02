@@ -39,8 +39,12 @@ own, shows each one as a card with its live conversation, and keeps what needs y
   and rows from the window size and pages when the cards don't fit; within it, the cards are yours to
   arrange: `H J K L` (or shift and an arrow) move the selected card, `>` and `<` make it bigger or
   smaller, `=` evens them out again, and the mouse drags a card by its title onto another or drags the
-  border between two cards. The order and sizes are kept in `arrangement.json`. `v` switches to a list with a reading pane for the selected session.
-- **Runs agents in panes.** `n` starts Claude Code, Codex, agy or a shell inside a card: a real
+  border between two cards. Or lay them out freely, the way tmux splits a window: drop a card on the
+  left, right, top or bottom edge of another and it goes on that side, and `-` turns the cards that
+  share a split from side by side to one above the other, or back. A free layout keeps every card on
+  one page, gives a new card half of the largest one, and stays until `=` brings the automatic grid
+  back. The order, sizes and layout are kept in `arrangement.json`. `v` switches to a list with a reading pane for the selected session.
+- **Runs agents in panes.** `n` starts Claude Code, Codex, agy, a shell or an SSH connection inside a card: a real
   interactive terminal. The panes belong to a small background server (`cockpit serve`), so they keep
   running after you close the dashboard and come back when you reopen it. `⏎` on a pane whose program
   exited reopens it, resuming the same conversation when cockpit knows which one it was.
@@ -61,7 +65,7 @@ own, shows each one as a card with its live conversation, and keeps what needs y
   Dock icon, and stays in the menu bar when the window is closed: `◆ ▲1 ●3`, a list of sessions, and a
   macOS notification when a session starts waiting, looks stuck, or finishes a turn that took more
   than a minute; clicking it shows that session in the dashboard. `⌥Space` brings the dashboard up
-  from any app and puts it away again. Opening the app from Spotlight or the Dock opens the dashboard.
+  from any app and puts it away again. Opening the app from Spotlight or the Dock opens the dashboard. On its first launch the app asks for everything macOS will want from it in one go (the Desktop, Documents and Downloads folders, control of Terminal and iTerm2, notifications), before the dashboard starts, instead of one dialog at a time while you work; **Permissions…** in its menu shows them again. `scripts/install.sh` signs the app with a certificate made for this Mac, kept in a keychain of its own, so macOS remembers those answers when the app is rebuilt.
 
 ## Requirements
 
@@ -80,13 +84,28 @@ is new, so expect rough edges there.
 `Agent-Cockpit-<version>-macos.zip` (the app, with `cockpit` inside, for Apple silicon and Intel) and
 `cockpit-<version>-<os>-<arch>.tar.gz` (`cockpit` and `cockpit-todo-server`) for macOS and Linux, and a
 `.zip` with the same two for Windows, with `SHA256SUMS`. On Windows, `cockpit-<version>-windows-<arch>-setup.exe`
-installs for your user, with no administrator: a Start menu shortcut (and a desktop one if you tick it),
+installs for your user, with no administrator: a Start menu shortcut (and a desktop one if you tick it) that
+opens the dashboard in a window of its own, with the cockpit icon, rather than in a Windows Terminal tab,
 `cockpit` on your `PATH`, and an uninstaller in Settings › Apps. It upgrades an earlier install in place, stops a
 running cockpit after asking (its panes end), and offers to remove a `cockpit.exe` unpacked from an older `.zip`
 in Downloads or on your `PATH`. Windows is new: the dashboard and panes
 run in Windows Terminal, the menu bar app is macOS only, and the files are not signed, so Windows asks
 before the first run. The app is not notarized yet: the first time, open it with right click › Open. For `cockpit` in the terminal, link the one inside the app:
 `ln -s "/Applications/Agent Cockpit.app/Contents/MacOS/cockpit" /usr/local/bin/cockpit`.
+
+**Debian, Ubuntu and their derivatives:** add the apt repository once, then install as any package. It
+brings `cockpit` and `cockpit-todo-server` to `/usr/bin`, an Agent Cockpit entry with its icon in the
+applications menu (it opens the dashboard in your terminal), and `xclip` or `wl-clipboard` so copying
+reaches the clipboard. `sudo apt upgrade` keeps it current.
+
+```sh
+curl -fsSL https://pedro-rodiguero.github.io/agent-cockpit/apt/agent-cockpit.gpg | sudo tee /usr/share/keyrings/agent-cockpit.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/agent-cockpit.gpg] https://pedro-rodiguero.github.io/agent-cockpit/apt stable main" | sudo tee /etc/apt/sources.list.d/agent-cockpit.list
+sudo apt update && sudo apt install agent-cockpit
+```
+
+Each release also has the packages, `agent-cockpit_<version>_<arch>.deb`, to install by hand with
+`sudo apt install ./agent-cockpit_<version>_amd64.deb`.
 
 **From source:**
 
@@ -103,6 +122,14 @@ reinstalling, quits the running app first; your panes keep running. `./scripts/u
 what it installed. The first time cockpit focuses a tab, macOS asks whether your terminal may control
 Terminal.app or iTerm2.
 
+**Updating:** `cockpit update` replaces a downloaded `cockpit` (and the `cockpit-todo-server` next to it,
+if there is one) with the latest release, after checking it against `SHA256SUMS`; `cockpit update -check`
+only says whether there is a newer one. Where cockpit sits in a folder you cannot write to, run it with
+`sudo`. It leaves Agent Cockpit.app alone, since changing it would break its signature: download the new
+`.zip`, or run `./scripts/install.sh` again from your checkout. A build from source updates from its
+checkout too (`git pull` and the install script); `-force` replaces it with the release anyway. Installed with apt, it
+is apt's to update: `cockpit update` says so and shows the command.
+
 ## Use
 
 ```sh
@@ -113,6 +140,7 @@ cockpit open <id>   # focus a session's tab, or open an inbox item's link
 cockpit config      # the settings in effect and what was detected
 cockpit select <id> # select a session in the open dashboards
 cockpit todo        # the to-do list; `add call the venue @tomorrow`, `done 2`, `reopen`
+cockpit suggest     # send a suggestion (as a GitHub issue, opened in the browser)
 ```
 
 | key | action |
@@ -120,20 +148,24 @@ cockpit todo        # the to-do list; `add call the venue @tomorrow`, `done 2`, 
 | `←↑↓→` `hjkl` | move; right from the last column enters the rail · `tab` next · `1`–`9` card on this page · `[` `]` page · `g` `G` first and last |
 | `⏎` `i` | type into a pane · continue a tab's session here (asks first) · reopen an ended pane · open an inbox item |
 | `o` | go to the session's terminal tab · `p` moves a Claude Code or Codex session from its tab into a pane (asks first) |
-| `ctrl-q` | leave a pane, and its zoom (every other key goes to the agent) · `ctrl-z` zooms in or out of it |
-| `n` | new pane: `←→` picks the agent (one entry per Claude profile); the folder starts one level above the last pane's folder, never up to your home folder (at `~/Desktop/` the first time) and completes as you type, like a shell: matching folders are listed, `tab` fills in what they share and then cycles through them (`shift-tab` back, `esc` returns to what you typed) |
+| `ctrl-q` | leave a pane, and its zoom (every other key goes to the agent) · `ctrl-z` zooms in or out of it · `ctrl-n` starts another pane |
+| `n` | new pane: `←→` picks the agent (one entry per Claude profile); the folder starts one level above the last pane's folder, never up to your home folder (at `~/Desktop/` the first time) and completes as you type, like a shell: matching folders are listed, `tab` fills in what they share and then cycles through them (`shift-tab` back, `esc` returns to what you typed). With `ssh` picked, the field takes a host instead and lists every host in `~/.ssh/config` (and the files it includes) and `known_hosts`; it also takes a whole command line such as `-p 2222 me@host`, and `⏎` on the pane once the connection ends connects again |
 | `r` | send a message to a Claude Code session; `alt-⏎`, or `\` then `⏎`, starts a new line, and pasted text keeps its lines |
 | `m` | read the selected Claude Code session's plan (`<config>/plans/<slug>.md`), rendered and updated live as the agent rewrites it (a session in plan mode opens it before the plan is written, and it fills in as Claude writes it; while you type into a pane, the footer says when its plan changed, `ctrl-q` then `m` reads it): `j k` scroll, `space b` page, `[ ]` previous/next section, `g G` top/end, `r` sends feedback on the plan to the session, `esc` closes |
-| `H` `J` `K` `L` | move the selected card in the grid (also shift and an arrow) · `>` `<` bigger or smaller · `=` every card the same size · the mouse drags a card by its title, or the border between two cards |
-| `s` | set the selected pane aside in the rail, or bring it back from there |
+| `f` | open any file: the files in the selected session's folder are listed, the ones changed last first; typing narrows them the way an editor's quick open does, and a path (`/`, `~/`, `./`) opens that file or lists that folder. Markdown is rendered (`s` shows its source), code is colored as VS Code's Dark+ and Light+ themes color it, with line numbers, and a binary file shows as a hex dump; the file updates live as an agent changes it. `esc` goes back to the list |
+| `H` `J` `K` `L` | move the selected card in the grid (also shift and an arrow) · `>` `<` bigger or smaller · `=` back to the automatic grid, every card the same size · the mouse drags a card by its title, or the border between two cards; dropped on the middle of another card it swaps with it, on an edge it goes on that side |
+| `-` | lay the selected card and the ones sharing its split one above the other instead of side by side, or back |
+| `b` | hide the rail, giving its room to the cards, or show it again; the header says how many items it holds while hidden, and the choice is kept |
+| `s` | set the selected pane or session aside in the rail, or bring it back from there; a session started elsewhere (a terminal tab, Claude Desktop) comes back by itself when it gets a new prompt |
 | `z` | zoom the selected card · typing goes to a zoomed pane · `z` or `esc` back to all panes |
-| `x` | close a pane (stops its agent) · questions take `y`/`⏎` or `n`/`esc` |
+| `x` | close a pane (stops its agent), or hide a session started elsewhere: it keeps running there and shows again when it gets a new prompt · on an inbox item, `x` or `s` puts it away until it changes · questions take `y`/`⏎` or `n`/`esc` |
 | `X` | clean up for a new day: close every pane, or with `o` only the ones at rest · takes `y`, not `⏎` |
 | click | select a card; on a running pane, start typing into it · double click copies the word or URL under the pointer, triple click the line |
-| drag | select text inside one pane, copied when you let go · a card's title or the border between two cards arranges them |
+| drag | select text inside one pane, copied when you let go (on Linux through `wl-copy`, `xclip` or `xsel`, whichever is installed, otherwise by asking the terminal, which some ignore: the footer says which happened) · a card's title or the border between two cards arranges them |
 | wheel | scroll a pane back through its history (5000 lines); scrolling to the bottom or typing returns to the live screen. A full-screen program such as Claude Code scrolls itself: it gets the wheel when it asks for the mouse, arrow keys otherwise |
 | `!` | next card that needs you · `a` show only those |
-| `v` | grid or list · `t` tab titles on/off · `q` quit (panes keep running) |
+| `v` | grid or list · `t` tab titles on/off · `q` quit (panes keep running; `ctrl-c` does not quit, so a terminal habit can't close it) |
+| `S` | send a suggestion for cockpit: it opens in the browser as a GitHub issue, to read and send from there (without a browser, the link is copied) |
 | `+` | new task: `#group` and `@date` (`today`, `tomorrow`, `25/12`, `2027-01-31`) are optional |
 | `space` | complete the selected task · `u` reopens it · `⏎` or `e` edits it · `x` deletes it |
 | `?` | every key; the footer always shows the ones for the selected card |

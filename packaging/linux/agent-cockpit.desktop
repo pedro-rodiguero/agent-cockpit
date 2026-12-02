@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Agent Cockpit
+GenericName=Agent dashboard
+Comment=Every coding agent session at a glance, with panes to type into
+Exec=cockpit
+Icon=agent-cockpit
+Terminal=true
+Categories=Development;Utility;ConsoleOnly;
+Keywords=claude;codex;agents;terminal;dashboard;
+StartupNotify=false

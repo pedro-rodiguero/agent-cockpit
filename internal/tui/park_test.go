@@ -256,3 +256,98 @@ func TestSetAPaneAside(t *testing.T) {
 		t.Fatalf("still aside: rail %d", a.railN)
 	}
 }
+
+// A session started elsewhere, such as one Claude Desktop resumed on start, can be set aside and hidden;
+// it comes back once it is given a new prompt.
+func TestSetASessionAsideAndHideIt(t *testing.T) {
+	a, _, _ := appWithTabSession()
+	sessions := func(prompt string, st model.State) []model.Session {
+		return []model.Session{{ID: "claude:s1", Agent: "claude", Name: "api", PID: 4321, Cwd: "/srv/api",
+			NativeID: "s1", State: st, LastPrompt: prompt, Since: time.Now()}}
+	}
+	snapshot := func(prompt string, st model.State) {
+		a.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: sessions(prompt, st)}})
+	}
+	snapshot("old", model.Asked)
+
+	press(a, "s")
+	if i := a.index("claude:s1"); i < 0 || a.tiles[i].place(time.Now()) != inParked {
+		t.Fatal("s should put the session in the rail, even on an old question")
+	}
+	snapshot("old", model.Asked) // a restart that resumes it changes nothing
+	if a.railN != 1 {
+		t.Fatal("the session came back without being used")
+	}
+	snapshot("new prompt", model.Idle)
+	if a.railN != 0 || len(a.park.AsideSessions) != 0 {
+		t.Fatal("a new prompt should bring it back")
+	}
+
+	a.sel = "claude:s1"
+	press(a, "x", "y")
+	if a.index("claude:s1") >= 0 || a.snap.Count(model.Idle) != 0 {
+		t.Fatal("x then y should hide the session")
+	}
+	b := newTestApp(gridView, 160, 40)
+	b.park = loadParking(a.park.path)
+	b.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: sessions("new prompt", model.Idle)}})
+	if b.index("claude:s1") >= 0 {
+		t.Fatal("hidden sessions should stay hidden after a restart")
+	}
+	snapshot("new prompt", model.Busy)
+	if a.index("claude:s1") < 0 {
+		t.Fatal("a turn in progress should show it again")
+	}
+}
+
+func TestBHidesAndShowsTheRail(t *testing.T) {
+	a, _ := paneGrid(t, 3)
+	a.sel = paneKey("p2")
+	press(a, "s")
+	if a.railN != 1 {
+		t.Fatalf("rail %d", a.railN)
+	}
+	a.sel = paneKey("p2")
+	press(a, "b")
+	if a.railN != 0 || a.railHidden != 1 || len(a.tiles) != 2 || a.index(paneKey("p2")) >= 0 {
+		t.Fatalf("rail %d hidden %d tiles %d", a.railN, a.railHidden, len(a.tiles))
+	}
+	if a.sel == paneKey("p2") || !strings.Contains(a.viewInfo(), "rail hidden (1)") {
+		t.Fatalf("sel %q info %q", a.sel, a.viewInfo())
+	}
+	if !loadArrangement(a.arr.path).RailHidden || !a.park.Aside[paneIdentity(*a.hiddenTiles[0].pane)] {
+		t.Fatal("hiding the rail should be remembered, and keep what is in it")
+	}
+	press(a, "b")
+	if a.railN != 1 || a.railHidden != 0 {
+		t.Fatalf("shown again: rail %d", a.railN)
+	}
+}
+
+// An inbox item, such as a request from a teammate, is put away with s or x until it changes.
+func TestHideAnInboxItemUntilItChanges(t *testing.T) {
+	a, _, _ := appWithTabSession()
+	item := func(title string) []model.Session {
+		return []model.Session{{ID: "city:d1", Agent: "city", Name: "Ana", State: model.Inbox, Detail: "new demand",
+			Title: title, Since: time.Now()}}
+	}
+	a.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: item("Report for #83")}})
+	a.sel = "city:d1"
+	press(a, "s", "y")
+	if a.index("city:d1") >= 0 || a.snap.Count(model.Inbox) != 0 {
+		t.Fatal("s then y should hide the item")
+	}
+	a.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: item("Report for #83")}})
+	if a.index("city:d1") >= 0 {
+		t.Fatal("it came back unchanged")
+	}
+	a.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: item("Report for #83: new reply")}})
+	if a.index("city:d1") < 0 {
+		t.Fatal("a change should bring it back")
+	}
+	a.sel = "city:d1"
+	press(a, "x", "y")
+	if a.index("city:d1") >= 0 {
+		t.Fatal("x then y should hide it too")
+	}
+}

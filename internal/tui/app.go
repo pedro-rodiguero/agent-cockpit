@@ -29,11 +29,13 @@ type Options struct {
 	Grid      bool          // start in the grid rather than the list
 	Settings  *config.File  // the settings file; nil means the defaults
 	Select    string        // a session ID to select once it shows up
+	Version   string        // the cockpit version, quoted in suggestions
 }
 
 const (
 	frameInterval      = 33 * time.Millisecond  // drawing happens at most this often (~30 fps) while the person acts
 	quietFrame         = 100 * time.Millisecond // and this often (10 fps) when only panes print
+	behindFrame        = 500 * time.Millisecond // and this often (2 fps) in a window behind others
 	actingFor          = time.Second            // how long after a key or click frames stay at full rate
 	clockInterval      = time.Second            // redraw at least this often, for the clock and ages
 	collectTimeout     = 6 * time.Second
@@ -109,6 +111,7 @@ type App struct {
 	launchers []launcher
 	col       *source.Collector
 	chats     chat.Reader               // used by the collect goroutine only
+	share     string                    // where each snapshot is left for `cockpit json`; "" in tests
 	mc        paneServer                // nil when the pane server could not be reached
 	focus     func(tty string) error    // brings a terminal tab to the front; term.Focus outside tests
 	stop      func(model.Session) error // stops a session's agent before it is resumed in a pane
@@ -121,9 +124,13 @@ type App struct {
 	convs map[string]chat.Conversation // session ID → the end of its conversation and what its log says
 	panes []mux.PaneInfo
 	tiles []tile
-	railN int    // how many tiles at the end of tiles belong in the rail
-	sel   string // key of the selected tile
-	lay   layout
+	railN int // how many tiles at the end of tiles belong in the rail
+	// railHidden is how many tiles the rail would hold while the person keeps it hidden (b): they are
+	// left out of tiles.
+	railHidden  int
+	hiddenTiles []tile
+	sel         string // key of the selected tile
+	lay         layout
 	// The selection last held in the grid and in the rail, so moving between them returns to it.
 	gridSel, railSel string
 
@@ -131,7 +138,8 @@ type App struct {
 	onlyAttn bool
 	zoom     bool
 	help     bool     // the key list covers the body
-	doc      *docView // a Markdown document covers the body, when open
+	doc      *docView // a file covers the body, when open
+	picker   *picker  // the file list covers the body, under an open file it leads to
 	mode     mode
 	prompt   *prompt
 
@@ -170,8 +178,9 @@ type App struct {
 	done       chan struct{} // closed when the loop has ended
 	muxPending atomic.Bool   // an evPanes is queued; further updates need no event of their own
 	dirty      bool
-	lastDraw   time.Time // when the last frame was drawn
-	lastInput  time.Time // when the last key or click arrived
+	lastDraw   time.Time   // when the last frame was drawn
+	lastInput  time.Time   // when the last key or click arrived
+	window     windowState // where the menu bar app's window is; drawing slows or stops out of sight
 	loading    bool
 	quit       bool
 }
@@ -213,6 +222,7 @@ func Run(col *source.Collector, opts Options) error {
 	defer restoreOnPanic(scr)
 	a := newApp(col, opts)
 	a.scr = scr
+	a.share = source.SharedSnapshotPath()
 	a.look = a.lookFrom.read(opts.Settings.Current(), time.Now())
 	useTheme(a.look)
 	a.w, a.h = scr.size()
@@ -298,8 +308,45 @@ func (a *App) loop() {
 // rate, so typing feels immediate; otherwise at most every quietFrame. Agents print all the time (a
 // spinner alone does), and a terminal lays out every changed row again for each frame: drawing every
 // pane update at 30 fps kept the app showing the dashboard busy on most of a core.
+//
+// The menu bar app's window says when nobody can see it (behind other windows, minimized, on another
+// Space) and then nothing is drawn: the terminal there lays out the rows between the first and the
+// last that changed, which for a header at the top and cards all over is nearly the whole window, ten
+// times a second for as long as an agent prints. Visible behind other windows, two frames a second.
 func (a *App) frameDue(now time.Time) bool {
+	switch a.window {
+	case windowHidden:
+		return false
+	case windowBehind:
+		return now.Sub(a.lastInput) < actingFor || now.Sub(a.lastDraw) >= behindFrame
+	}
 	return now.Sub(a.lastInput) < actingFor || now.Sub(a.lastDraw) >= quietFrame
+}
+
+// windowState is where the menu bar app's window is. In any other terminal it stays windowFront.
+type windowState int
+
+const (
+	windowFront windowState = iota
+	windowBehind
+	windowHidden
+)
+
+// onWindowKey notes where the window is now. A window coming back into view gets a frame at once.
+func (a *App) onWindowKey(k key) {
+	was := a.window
+	switch k.code {
+	case keyWindowFront:
+		a.window = windowFront
+	case keyWindowBehind:
+		a.window = windowBehind
+	case keyWindowHidden:
+		a.window = windowHidden
+	}
+	if was == windowHidden && a.window != windowHidden {
+		a.dirty = true
+		a.lastDraw = time.Time{}
+	}
 }
 
 // post delivers ev to the loop, or drops it once the loop has ended.
@@ -380,6 +427,9 @@ func (a *App) collectLoop(ctx context.Context) {
 		cctx, cancel := context.WithTimeout(ctx, collectTimeout)
 		snap := a.col.Collect(cctx)
 		cancel()
+		if a.share != "" {
+			_ = source.ShareSnapshot(a.share, snap) // only spares other processes a pass of their own
+		}
 		cfg := a.opts.Settings.Current()
 		a.post(event{kind: evSnapshot, snap: snap, chats: readChats(&a.chats, snap.Sessions),
 			look: a.lookFrom.read(cfg, time.Now()), quiet: cfg.QuietAfter.Or(defaultQuietAfter), sync: a.syncProblem()})
@@ -419,9 +469,15 @@ func (a *App) handle(ev event) {
 	a.dirty = true
 	switch ev.kind {
 	case evInput:
-		a.lastInput = time.Now()
+		keys := a.keys.feed(ev.data)
+		for _, k := range keys {
+			if !k.isWindowKey() {
+				a.lastInput = time.Now()
+				break
+			}
+		}
 		a.inputSeq++
-		a.onKeys(a.keys.feed(ev.data))
+		a.onKeys(keys)
 		a.armEscTimeout()
 	case evEscTimeout:
 		if ev.seq == a.inputSeq {
@@ -430,6 +486,12 @@ func (a *App) handle(ev event) {
 	case evSnapshot:
 		a.loading = false
 		a.snap, a.convs = markAsked(ev.snap, ev.chats), ev.chats
+		if a.park != nil {
+			if a.park.tendSessions(a.snap.Sessions) {
+				a.park.save(a.panes)
+			}
+			a.snap = a.park.withoutHidden(a.snap)
+		}
 		if ev.quiet > 0 {
 			quietAfter = ev.quiet
 		}
@@ -538,6 +600,7 @@ func (a *App) placing() placing {
 	pl := placing{woke: a.woke}
 	if a.park != nil {
 		pl.parked = a.park.inRail()
+		pl.asideSessions = a.park.AsideSessions
 	}
 	if a.arr != nil {
 		pl.order = a.arr.positions()
@@ -567,9 +630,13 @@ func (a *App) rebuild() {
 	}
 	a.tiles = tiles
 	a.rememberPaneSessions()
-	a.railN = 0
+	a.railN, a.railHidden, a.hiddenTiles = 0, 0, nil
 	if a.view == gridView {
 		a.railN = railCount(tiles, now)
+	}
+	if a.railN > 0 && a.arr != nil && a.arr.RailHidden {
+		a.tiles, a.railHidden, a.railN = tiles[:len(tiles)-a.railN], a.railN, 0
+		a.hiddenTiles = tiles[len(a.tiles):]
 	}
 	a.forgetClosedPanes()
 	if a.index(a.sel) < 0 {
@@ -627,7 +694,7 @@ func (a *App) hasPane(id string) bool {
 // relayout recomputes the layout for the current state and resizes visible panes to their cards.
 func (a *App) relayout() {
 	a.lay = computeLayout(a.w, a.h, len(a.tiles), a.railN, a.view, a.zoom, a.index(a.sel), a.lay.page)
-	if !a.zoom {
+	if !a.zoom && !a.layFree() {
 		a.lay.arrange(a.sizeOf)
 	}
 	a.syncPaneSizes()

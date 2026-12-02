@@ -109,11 +109,14 @@ func railEntry(t tile, w int, selected bool, now time.Time) []string {
 		age = fmt.Sprintf("code %d", t.pane.ExitCode)
 		detail = t.pane.Agent + " · " + tilde(t.pane.Cwd)
 	case t.pane != nil:
-		if _, ssh := parseSSH(t.pane.Foreground); ssh {
+		if _, ssh := paneSSH(*t.pane); ssh {
 			glyph, glyphFg = "⇄", cIdle
 		}
 		age = ago(t.rested, now)
 		detail = firstOf(t.pane.Foreground, t.pane.Agent+" · "+tilde(t.pane.Cwd))
+		if t.pane.Agent == "ssh" {
+			detail = "ssh " + strings.Join(t.pane.Args, " ")
+		}
 	case t.isTask():
 		var dueFg rgb
 		age, dueFg = due(t.sess.Due, now)

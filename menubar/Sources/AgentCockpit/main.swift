@@ -7,8 +7,12 @@ import UserNotifications
 // MARK: - Tuning
 
 enum Tuning {
-    /// How often `cockpit json` is run.
+    /// How often `cockpit json` is run while an agent is working.
     static let pollInterval: TimeInterval = 3
+    /// And while none is. What notifies comes out of a working session, apart from a new inbox item,
+    /// which can wait: polling an idle machine every three seconds, each poll a process reading the
+    /// process table, was most of what the app cost overnight.
+    static let idlePollInterval: TimeInterval = 9
     /// A busy → idle transition is only worth a notification when the turn ran at least this long.
     static let longTurn: TimeInterval = 60
     /// Longest notification body, in characters.
@@ -266,6 +270,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
     /// True while a `cockpit json` is running; a tick that finds it set is skipped, so results are
     /// applied in the order they were requested.
     var polling = false
+    /// When the last `cockpit json` was started.
+    var lastPoll = Date.distantPast
     var timer: Timer?
     /// The cockpit binary: $COCKPIT_BIN, then the path the installer recorded in Info.plist, then the one
     /// inside the app (release builds carry it), then the usual install locations.
@@ -284,6 +290,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
     let settings = CockpitSettings()
     lazy var dashboard = DashboardWindow(cockpit: cockpit, settings: settings)
     lazy var settingsWindow = SettingsWindow(settings: settings, cockpit: cockpit)
+    lazy var permissions = PermissionsWindow()
     /// Pending restart of the dashboard after a change to settings it reads only at startup.
     var restart: DispatchWorkItem?
     let hotKey = HotKey()
@@ -300,24 +307,40 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
         render()
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // A new identity (a first install, or an ad-hoc rebuild) has been granted nothing: everything
+        // macOS will ask is asked together, before the dashboard starts touching folders and tabs.
+        let offer = Permissions.shouldOffer
+        if !offer {
+            center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
         poll()
         let timer = Timer(timeInterval: Tuning.pollInterval, repeats: true) { [weak self] _ in self?.poll() }
         RunLoop.main.add(timer, forMode: .common) // keep ticking while the menu is open
         self.timer = timer
         // The LaunchAgent starts the app at login with --background; opened any other way (Spotlight,
         // Finder, the Dock) it was asked for, so it shows the dashboard.
-        if !CommandLine.arguments.contains("--background") {
+        let showDashboard = !CommandLine.arguments.contains("--background")
+        if offer {
+            permissions.onClose = { [weak self] in if showDashboard { self?.dashboard.show() } }
+            permissions.show()
+        } else if showDashboard {
             dashboard.show()
         }
     }
 
-    func poll() {
+    /// Runs `cockpit json` when it is due: every tick while an agent works or nothing is known yet,
+    /// less often otherwise. `now` skips the wait, for when the person is about to look.
+    func poll(now: Bool = false) {
         if settings.reload() { // edited by hand
             dashboard.apply()
             registerHotKey()
         }
         guard !polling else { return }
+        let working = !primed || sessions.contains { $0.state == .busy }
+        let every = working ? Tuning.pollInterval : Tuning.idlePollInterval
+        // The timer is not exact: half a second early still counts as due.
+        guard now || Date().timeIntervalSince(lastPoll) >= every - 0.5 else { return }
+        lastPoll = Date()
         polling = true
         let binary = cockpit
         DispatchQueue.global(qos: .utility).async {
@@ -403,6 +426,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
     // MARK: menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        poll(now: true) // the menu shows what is known; the next one opened is up to date
         menu.removeAllItems()
         let groups: [(label: String, includes: (SessionState) -> Bool)] = [
             ("Needs you", { $0.needsYou }),
@@ -436,6 +460,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
+        let perms = NSMenuItem(title: "Permissions…", action: #selector(openPermissions), keyEquivalent: "")
+        perms.target = self
+        menu.addItem(perms)
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -535,6 +562,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
     }
 
     @objc func openSettings() { settingsWindow.show() }
+    @objc func openPermissions() { permissions.show() }
 
     /// Opening the app again (from Finder, Spotlight or the Dock) shows the dashboard window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -589,8 +617,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
         }
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
+        let perms = NSMenuItem(title: "Permissions…", action: #selector(openPermissions), keyEquivalent: "")
+        perms.target = self
         submenu("Agent Cockpit", [
             prefs,
+            perms,
             .separator(),
             NSMenuItem(title: "Hide Agent Cockpit", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
         ])

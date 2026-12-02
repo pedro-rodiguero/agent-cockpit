@@ -1,17 +1,13 @@
 package tui
 
 import (
-	"encoding/base64"
-	"fmt"
-	"os"
-	"runtime"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/pedro-rodiguero/agent-cockpit/internal/mux"
-	"github.com/pedro-rodiguero/agent-cockpit/internal/quick"
 )
 
 // Mouse buttons as SGR mouse reporting encodes them.
@@ -107,7 +103,7 @@ func (a *App) onMouse(m mouseEvent) {
 	switch {
 	case m.btn >= mouseWheel:
 		a.wheel(m)
-	case a.doc != nil:
+	case a.doc != nil, a.picker != nil:
 		// The viewer covers the cards: a click must not select one the person cannot see.
 	case m.btn == mouseLeft && !m.release && a.startDrag(m.x, m.y):
 	case m.btn == mouseLeft+mouseMotion && a.drag != nil:
@@ -248,6 +244,14 @@ func (a *App) wheel(m mouseEvent) {
 		}
 		return
 	}
+	if p := a.picker; p != nil {
+		if up {
+			p.sel = max(0, p.sel-wheelStep)
+		} else {
+			p.sel = max(0, min(len(p.matches)-1, p.sel+wheelStep))
+		}
+		return
+	}
 	t, ok := a.tileAt(m.x, m.y)
 	if !ok || t.pane == nil || a.mc == nil {
 		return
@@ -340,26 +344,15 @@ func (a *App) copySelection() {
 		a.selecting = nil
 		return
 	}
-	n := fmt.Sprintf("copied %d characters", len([]rune(text)))
+	n := len([]rune(text))
 	a.goSafe(func() {
-		if err := clipboard(text); err != nil {
+		err := clipboard(text)
+		if err != nil && !errors.Is(err, errUnconfirmed) {
 			a.post(event{kind: evFlash, msg: "copy failed: " + err.Error()})
 			return
 		}
-		a.post(event{kind: evFlash, msg: n})
+		a.post(event{kind: evFlash, msg: copiedNote(n, err)})
 	})
-}
-
-// clipboard copies text; tests swap it so they never touch the person's clipboard.
-var clipboard = copyToClipboard
-
-// copyToClipboard uses pbcopy on a Mac and otherwise asks the terminal to copy, with OSC 52.
-func copyToClipboard(text string) error {
-	if runtime.GOOS == "darwin" && os.Getenv("SSH_TTY") == "" {
-		return quick.Run(text, "pbcopy")
-	}
-	_, err := os.Stdout.WriteString("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + "\a")
-	return err
 }
 
 // highlight paints the selection over the composed frame.

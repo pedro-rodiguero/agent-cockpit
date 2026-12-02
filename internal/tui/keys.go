@@ -35,6 +35,12 @@ const (
 	keyShiftLeft
 	keyShiftRight
 	keyMouse // a mouse report; key.mouse holds it
+
+	// The menu bar app's window says where it is: in front, visible behind other windows, or out of
+	// sight. These are not keys the person pressed, and never reach a pane.
+	keyWindowFront
+	keyWindowBehind
+	keyWindowHidden
 )
 
 // key is one decoded key press or paste.
@@ -62,6 +68,14 @@ var csiKeys = map[string]keyCode{
 	"H": keyHome, "1~": keyHome, "F": keyEnd, "4~": keyEnd,
 	"5~": keyPgUp, "6~": keyPgDown, "3~": keyDelete, "Z": keyShiftTab,
 	"1;2A": keyShiftUp, "1;2B": keyShiftDown, "1;2C": keyShiftRight, "1;2D": keyShiftLeft,
+	// Focus in and out, as xterm reports them, and a variant of focus out for a window nobody can see.
+	// Only the menu bar app sends them: cockpit never turns on focus reporting (DECSET 1004).
+	"I": keyWindowFront, "O": keyWindowBehind, "1O": keyWindowHidden,
+}
+
+// isWindowKey reports whether k is the window telling where it is rather than a key.
+func (k key) isWindowKey() bool {
+	return k.code == keyWindowFront || k.code == keyWindowBehind || k.code == keyWindowHidden
 }
 
 // keyDecoder turns terminal input into keys. Reads can end in the middle of an escape sequence, a UTF-8

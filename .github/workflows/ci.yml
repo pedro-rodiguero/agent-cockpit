@@ -31,6 +31,35 @@ jobs:
       - name: Build the app
         if: runner.os == 'macOS'
         run: make menubar
+      # The Debian package as a release builds it, installed and run, then removed: a menu entry, an icon
+      # and cockpit on PATH, with apt keeping track of the files.
+      - name: Build and install the Debian package
+        if: runner.os == 'Linux'
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # cockpit update -check asks the API for the latest release
+        run: |
+          mkdir -p build
+          for cmd in cockpit cockpit-todo-server; do
+            CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=v0.0.0-ci" -o "build/$cmd" "./cmd/$cmd"
+          done
+          deb="$(scripts/package-deb.sh v0.0.0-ci amd64 build dist)"
+          dpkg-deb --info "$deb"
+          # Through a signed repository, as people install it, with a throwaway key.
+          command -v apt-ftparchive || sudo apt-get install -y --no-install-recommends apt-utils
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key "agent-cockpit ci" ed25519 sign never
+          APT_SIGNING_KEY="$(gpg --batch --armor --export-secret-keys)" APT_PACKAGES=dist scripts/apt-repo.sh ci "$PWD/repo"
+          sudo cp repo/agent-cockpit.gpg /usr/share/keyrings/agent-cockpit.gpg
+          echo "deb [signed-by=/usr/share/keyrings/agent-cockpit.gpg] file://$PWD/repo stable main" | sudo tee /etc/apt/sources.list.d/agent-cockpit.list
+          sudo apt-get update -o Dir::Etc::sourcelist=sources.list.d/agent-cockpit.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+          sudo apt-get install -y --no-install-recommends agent-cockpit
+          test "$(cockpit version)" = v0.0.0-ci
+          test -f /usr/share/applications/agent-cockpit.desktop
+          cockpit update -check | tee update.txt
+          grep -q "installed with apt" update.txt
+          sudo apt-get remove -y agent-cockpit
+          sudo rm /etc/apt/sources.list.d/agent-cockpit.list
+          if command -v cockpit; then echo "cockpit is still installed"; exit 1; fi
 
   # Windows: everything builds and every test runs. The tests that need a pseudo-terminal, a shell script
   # or mode bits skip themselves there, saying why; panes join when the pane server uses ConPTY.

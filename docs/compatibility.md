@@ -10,7 +10,7 @@ run by hand in Windows Terminal.
 
 | what | used for |
 |------|----------|
-| `<config>/sessions/<pid>.json`: `pid`, `sessionId`, `cwd`, `name`, `kind`, `status` (`busy`, `waiting`, `idle`), `waitingFor`, `startedAt`, `updatedAt`, `statusUpdatedAt`, `messagingSocketPath` | discovery and state |
+| `<config>/sessions/<pid>.json`: `pid`, `sessionId`, `cwd`, `name`, `kind`, `status` (`busy`, `waiting`, `idle`), `waitingFor`, `startedAt`, `updatedAt`, `statusUpdatedAt`, `messagingSocketPath`; a file with `"spare": true` is a session the background daemon keeps started for the next `claude --bg`, and is not shown | discovery and state |
 | `<config>/projects/*/<sessionId>.jsonl`: `ai-title` and `last-prompt` records, and `user`/`assistant` messages with `text` and `tool_use` blocks | card title, last prompt, chat |
 | in the same transcript: `message.model`, `message.usage` (input and cache token counts), `gitBranch`, `effort`, `isSidechain`, `permission-mode` records, and `tool_use` ids matched against `tool_result` blocks | model, context size, branch, effort, permission mode, the tool call in progress |
 | in the same transcript: `slug` on `user`/`assistant` records, naming the plan file `<config>/plans/<slug>.md`, or `<plansDirectory>/<slug>.md` when the project's local, project or the profile's user settings set `plansDirectory` (relative to the project; outside it is ignored, as Claude Code does) | `m` (plan viewer) |

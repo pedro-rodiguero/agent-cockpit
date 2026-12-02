@@ -53,12 +53,15 @@ Source: "{#SourceDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "cockpit.ico"; DestDir: "{app}"; Flags: ignoreversion
 
+; The shortcuts start cockpit in a console host of its own (conhost.exe), so it opens in a window of
+; its own with its icon, rather than in a tab of Windows Terminal, which Windows 11 would otherwise
+; pick; -window gives that window its title, size and font.
 [Icons]
-Name: "{autoprograms}\Agent Cockpit"; Filename: "{app}\cockpit.exe"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\cockpit.ico"
-Name: "{autodesktop}\Agent Cockpit"; Filename: "{app}\cockpit.exe"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\cockpit.ico"; Tasks: desktopicon
+Name: "{autoprograms}\Agent Cockpit"; Filename: "{sys}\conhost.exe"; Parameters: """{app}\cockpit.exe"" -window"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\cockpit.exe"
+Name: "{autodesktop}\Agent Cockpit"; Filename: "{sys}\conhost.exe"; Parameters: """{app}\cockpit.exe"" -window"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\cockpit.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\cockpit.exe"; Description: "{cm:LaunchProgram,Agent Cockpit}"; WorkingDir: "{%USERPROFILE}"; Flags: nowait postinstall skipifsilent
+Filename: "{sys}\conhost.exe"; Parameters: """{app}\cockpit.exe"" -window"; Description: "{cm:LaunchProgram,Agent Cockpit}"; WorkingDir: "{%USERPROFILE}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 // cockpit goes on the user's PATH so `cockpit` works in any new terminal; the uninstaller takes it off.

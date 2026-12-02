@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pedro-rodiguero/agent-cockpit/internal/config"
+	"github.com/pedro-rodiguero/agent-cockpit/internal/mux"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/todo"
 )
 
@@ -59,10 +60,14 @@ func Available(cfg config.Config) []Source {
 		&Tasks{Store: &todo.Store{Path: todo.DefaultPath()}},
 	}
 	for _, e := range FindExternal(os.Getenv("PATH")) {
+		e.Cache = mux.Dir()
 		all = append(all, e)
 	}
 	return all
 }
+
+// SharedSnapshotPath is where a dashboard leaves its latest snapshot for other cockpit processes.
+func SharedSnapshotPath() string { return filepath.Join(mux.Dir(), "snapshot.json") }
 
 // ClaudeDirs lists the Claude Code config dirs to watch, default profile first: COCKPIT_CLAUDE_DIRS,
 // else the settings file's accounts.claude, else DetectClaudeDirs.

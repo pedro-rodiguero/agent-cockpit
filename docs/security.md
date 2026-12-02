@@ -33,8 +33,10 @@ The pane server's socket accepts "run this command", so reaching it means runnin
 - **Pastes.** Pasted text reaches a pane with every ESC and bracketed-paste end marker taken out, so it
   can neither end the paste early nor send keys (`internal/mux/paste_test.go`); a file dropped on the
   menubar terminal loses its control characters before its path is typed.
-- **Agent text.** The plan viewer strips every control character and escape sequence from the Markdown
-  before laying it out (`internal/tui/markdown_test.go`); agent output never reaches the outer terminal
+- **Agent text.** The file viewer strips every control character and escape sequence from a file before
+  laying it out, Markdown or code (`internal/tui/markdown_test.go`, `internal/tui/picker_test.go`), and
+  colors only files up to 512 KB, so a large or hostile file cannot stall the dashboard in a lexer's
+  regular expressions; agent output never reaches the outer terminal
   as sequences, only as the cells the emulator drew.
 - **What a pane can do.** Agents start through the user's login shell with `exec`, so no shell is left
   under them when they exit; a pane has exactly the rights of the user who runs cockpit.

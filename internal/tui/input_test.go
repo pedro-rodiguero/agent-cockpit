@@ -738,3 +738,79 @@ func TestPathPromptSaysWhenAFolderCannotBeRead(t *testing.T) {
 		t.Fatalf("a readable folder still reports a problem: %q", a.prompt.listErr)
 	}
 }
+
+// As in oh-my-zsh, a name that only contains what was typed completes when no name starts with it.
+func TestPathCompletesFromTheMiddleOfAName(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"lodge-agent-city", "lodge-mcp", "agenda-notes", "tickets", "Client-assets", "Client-nuvem"} {
+		if err := os.Mkdir(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, _ := appWithPane()
+	a.w = 400
+	a.launchers = []launcher{{label: "claude", agent: "claude"}}
+	shown := filepath.ToSlash(root)
+	open := func(text string) *prompt {
+		a.openPrompt(&prompt{kind: promptNew, text: []rune(text)})
+		a.prompt.refreshMatches()
+		return a.prompt
+	}
+
+	pr := open(shown + "/ent-c")
+	if foot := ansi.Strip(lastLine(a)); !strings.Contains(foot, "tab ▸ lodge-agent-city/") {
+		t.Fatalf("the footer should name the match the ghost cannot show: %q", foot)
+	}
+	press(a, "\t")
+	if string(pr.text) != shown+"/lodge-agent-city/" {
+		t.Fatalf("ent-c: %q", string(pr.text))
+	}
+
+	pr = open(shown + "/agen")
+	press(a, "\t")
+	if string(pr.text) != shown+"/agenda-notes/" {
+		t.Fatalf("a name starting with the text wins over one containing it: %q", string(pr.text))
+	}
+
+	pr = open(shown + "/assets")
+	press(a, "\t")
+	if string(pr.text) != shown+"/Client-assets/" {
+		t.Fatalf("assets: %q", string(pr.text))
+	}
+
+	pr = open(shown + "/lient")
+	press(a, "\t")
+	if string(pr.text) != shown+"/Client-" {
+		t.Fatalf("matches that contain the text extend to what they share: %q", string(pr.text))
+	}
+}
+
+func TestCtrlNInAPaneStartsAnother(t *testing.T) {
+	a, fs := appWithPane()
+	press(a, "\r", "ab", "\x0e") // ⏎ types into the pane; ctrl-n
+	if a.prompt == nil || a.prompt.kind != promptNew || a.mode != promptMode {
+		t.Fatalf("mode %v prompt %+v", a.mode, a.prompt)
+	}
+	var got string
+	for _, m := range fs.ops(mux.OpInput) {
+		got += string(m.Data)
+	}
+	if got != "ab" {
+		t.Fatalf("the pane got %q: what was typed before ctrl-n should reach it, and ctrl-n should not", got)
+	}
+}
+
+func TestCtrlCDoesNotQuit(t *testing.T) {
+	a, _ := appWithPane()
+	press(a, "\x03")
+	if a.quit {
+		t.Fatal("ctrl-c quit the dashboard")
+	}
+	if !strings.Contains(a.flash.text, "q") {
+		t.Errorf("no hint about quitting: %q", a.flash.text)
+	}
+	press(a, "q")
+	if !a.quit {
+		t.Fatal("q did not quit")
+	}
+}

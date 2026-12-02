@@ -14,8 +14,8 @@ import (
 // running one should be replaced for. The server announces it on attach, so a dashboard can tell a
 // server older than itself, which ignores requests it does not know. Servers from before version 1
 // announce nothing. Version 2: titles no longer leak onto the screen (see oscFilter). Version 3: history. Version 4: wheel.
-// Version 5: a pane's foreground command and last activity.
-const ProtocolVersion = 5
+// Version 5: a pane's foreground command and last activity. Version 6: ssh panes, and the arguments a pane was started with.
+const ProtocolVersion = 6
 
 // Operations. Dashboards send attach, spawn, input, paste, resize, close and shutdown; the server sends
 // hello, panes, screen, spawned and error. Anyone may send select, which the server passes on to every
@@ -50,6 +50,7 @@ const (
 type PaneInfo struct {
 	ID       string    `json:"id"`
 	Agent    string    `json:"agent"`
+	Args     []string  `json:"args,omitempty"` // what the agent was started with
 	Cwd      string    `json:"cwd"`
 	PID      int       `json:"pid"`
 	Title    string    `json:"title,omitempty"` // last title the program set (OSC 0/2)
@@ -102,8 +103,12 @@ type Msg struct {
 	Up      bool       `json:"up,omitempty"`
 }
 
-// Dir is where the server keeps its socket and log.
+// Dir is where the server keeps its socket and log. COCKPIT_CACHE_DIR puts them elsewhere, which gives a
+// dashboard a pane server of its own: one a test can drive without reaching the person's panes.
 func Dir() string {
+	if d := os.Getenv("COCKPIT_CACHE_DIR"); d != "" {
+		return d
+	}
 	if d, err := os.UserCacheDir(); err == nil {
 		return filepath.Join(d, "agent-cockpit")
 	}
@@ -115,20 +120,23 @@ func Dir() string {
 const maxSocketPath = 103
 
 // SocketPath is the server's Unix socket: in Dir, or, when that path is too long for a socket (a long
-// home directory), in a folder of the user's own under the temporary directory.
+// home directory), in a folder of the user's own under the temporary directory. A folder named by
+// COCKPIT_CACHE_DIR is always used, too long or not: the shared fallback would lead to the person's own
+// server.
 func SocketPath() string {
 	p := filepath.Join(Dir(), "mux.sock")
-	if len(p) > maxSocketPath {
+	if len(p) > maxSocketPath && os.Getenv("COCKPIT_CACHE_DIR") == "" {
 		p = filepath.Join(os.TempDir(), fmt.Sprintf("agent-cockpit-%d", os.Getuid()), "mux.sock")
 	}
 	return p
 }
 
 // Agents maps the agent names a spawn accepts to the command each one runs. "shell" is the user's
-// login shell, or Args when given.
+// login shell, or Args when given; "ssh" connects to the host its Args name.
 var Agents = map[string][]string{
 	"claude": {"claude"},
 	"codex":  {"codex"},
 	"agy":    {"agy"},
 	"shell":  {},
+	"ssh":    {"ssh"},
 }

@@ -16,7 +16,7 @@ cockpit is one Go binary with three roles, plus an optional menu bar app.
                  │  mux.Server: per pane a PTY + VT emulator          │──► claude / codex / agy / shell
                  └────────────────────────────────────────────────────┘
 
- Agent Cockpit.app ──► runs `cockpit json` every 3s ──► menu + notifications
+ Agent Cockpit.app ──► runs `cockpit json` every 3s (9s while no agent works) ──► menu + notifications
 ```
 
 ## Packages
@@ -54,6 +54,13 @@ Sources are polled, not watched. Polling every two seconds is simple, survives a
 or upgraded, and costs little because each source caches what it parsed by file size and modification
 time and only re-reads files that changed.
 
+A dashboard is not the only process that collects: the menu bar app runs `cockpit json` every few
+seconds, a new process each time. Two files in the cache directory keep those from doing the work twice.
+After each pass the dashboard leaves its snapshot in `snapshot.json`, and `cockpit json` prints that one
+while it is less than five seconds old instead of collecting. Each external source's last result and
+next run time are in `source-<name>.json`, so a source runs once every 15 seconds however many processes
+ask. Both are only a saving: without them, or with stale ones, every process collects for itself.
+
 ## The pane server
 
 Agents in panes have to outlive the dashboard (closing a terminal tab must not stop a twenty-minute
@@ -79,7 +86,17 @@ layout model.
 
 The dashboard is a single event loop (`App.Run`). Key presses, collected snapshots, pane updates and
 window resizes arrive as events on one channel; only the loop touches `App` state, and drawing happens
-at most every 33 ms when something changed.
+at most every 33 ms when something changed: that often for a second after a key or click, otherwise
+every 100 ms.
+
+The Mac app's window tells the dashboard where it is, as input: `CSI I` in front, `CSI O` visible
+behind other windows, and `CSI 1 O` when nobody can see it (covered, minimized, on another Space). Behind
+others the dashboard draws twice a second, and out of sight not at all; it draws at once when the
+window shows again. SwiftTerm lays out every row between the first and the last that changed in a
+frame, which for a header at the top and cards all over is nearly the whole window, so a window left
+open behind others used to keep a core busy for as long as agents printed. These sequences are decoded
+before the mode is looked at and never reach a pane; cockpit does not turn on focus reporting, so no
+other terminal sends them.
 
 Input goes through a stateful decoder: escape sequences, UTF-8 characters and bracketed pastes that
 arrive split across reads are held until complete, and a lone ESC becomes the Esc key after a short

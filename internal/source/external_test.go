@@ -105,3 +105,89 @@ func executable(t *testing.T, path, body string) {
 		}
 	}
 }
+
+// runsOf counts the lines a source that logs each run to "<path>.runs" has written.
+func runsOf(t *testing.T, path string) int {
+	t.Helper()
+	data, err := os.ReadFile(path + ".runs")
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return strings.Count(string(data), "\n")
+}
+
+// Two External values with one Cache stand for two cockpit processes: the dashboard and a `cockpit json`.
+func TestExternalRunsOncePerEveryAcrossProcesses(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the sources in this test are shell scripts")
+	}
+	path := filepath.Join(t.TempDir(), "cockpit-source-shared")
+	executable(t, path, "echo run >> \"$0.runs\"\ntest -f \"$0.down\" && { echo offline >&2; exit 1; }\necho \"[{\\\"id\\\":\\\"n$(wc -l < \"$0.runs\" | tr -d ' ')\\\"}]\"")
+	cache := t.TempDir()
+	process := func() *External {
+		return &External{Path: path, Every: 10 * time.Second, Keep: time.Minute, Cache: cache}
+	}
+	started := runsOf(t, path)
+	t0 := time.Now()
+
+	dashboard := process()
+	first, err := dashboard.Collect(testCtx(t), &Env{Now: t0})
+	if err != nil || len(first) != 1 {
+		t.Fatalf("first run: %v, %v", first, err)
+	}
+	got, err := process().Collect(testCtx(t), &Env{Now: t0.Add(time.Second)})
+	if err != nil || len(got) != 1 || got[0].ID != first[0].ID {
+		t.Fatalf("a second process inside Every: %v, %v, want %v", got, err, first)
+	}
+	if n := runsOf(t, path) - started; n != 1 {
+		t.Fatalf("the source ran %d times inside Every, want 1", n)
+	}
+
+	// Once Every has passed whichever process asks first runs it, and the other takes its result.
+	later, err := process().Collect(testCtx(t), &Env{Now: t0.Add(11 * time.Second)})
+	if err != nil || len(later) != 1 || later[0].ID == first[0].ID {
+		t.Fatalf("after Every: %v, %v", later, err)
+	}
+	got, _ = dashboard.Collect(testCtx(t), &Env{Now: t0.Add(12 * time.Second)})
+	if len(got) != 1 || got[0].ID != later[0].ID {
+		t.Fatalf("the first process kept %v, want the newer %v", got, later)
+	}
+	if n := runsOf(t, path) - started; n != 2 {
+		t.Fatalf("the source ran %d times in two periods, want 2", n)
+	}
+
+	// A failure is shared too: a new process neither runs the source again nor loses the last good result.
+	write(t, path+".down", "")
+	if got, err := process().Collect(testCtx(t), &Env{Now: t0.Add(22 * time.Second)}); err == nil || len(got) != 1 {
+		t.Fatalf("the failing run: %v, %v", got, err)
+	}
+	if got, err := process().Collect(testCtx(t), &Env{Now: t0.Add(23 * time.Second)}); err != nil || len(got) != 1 || got[0].ID != later[0].ID {
+		t.Fatalf("a new process after a failure: %v, %v", got, err)
+	}
+	if n := runsOf(t, path) - started; n != 3 {
+		t.Fatalf("the source ran %d times, want 3", n)
+	}
+}
+
+func TestExternalIgnoresACacheFromTheFuture(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the sources in this test are shell scripts")
+	}
+	path := filepath.Join(t.TempDir(), "cockpit-source-clock")
+	executable(t, path, "echo run >> \"$0.runs\"\necho '[{\"id\":\"a\"}]'")
+	cache := t.TempDir()
+	started := runsOf(t, path)
+	t0 := time.Now()
+	ahead := &External{Path: path, Every: 10 * time.Second, Keep: time.Minute, Cache: cache}
+	if _, err := ahead.Collect(testCtx(t), &Env{Now: t0.Add(24 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	// The clock was set back a day: the time written then must not keep the source from running.
+	e := &External{Path: path, Every: 10 * time.Second, Keep: time.Minute, Cache: cache}
+	if _, err := e.Collect(testCtx(t), &Env{Now: t0}); err != nil {
+		t.Fatal(err)
+	}
+	if n := runsOf(t, path) - started; n != 2 {
+		t.Fatalf("the source ran %d times, want 2", n)
+	}
+}

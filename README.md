@@ -81,7 +81,9 @@ is new, so expect rough edges there.
 `cockpit-<version>-<os>-<arch>.tar.gz` (`cockpit` and `cockpit-todo-server`) for macOS and Linux, and a
 `.zip` with the same two for Windows, with `SHA256SUMS`. On Windows, `cockpit-<version>-windows-<arch>-setup.exe`
 installs for your user, with no administrator: a Start menu shortcut (and a desktop one if you tick it),
-`cockpit` on your `PATH`, and an uninstaller in Settings › Apps. Windows is new: the dashboard and panes
+`cockpit` on your `PATH`, and an uninstaller in Settings › Apps. It upgrades an earlier install in place, stops a
+running cockpit after asking (its panes end), and offers to remove a `cockpit.exe` unpacked from an older `.zip`
+in Downloads or on your `PATH`. Windows is new: the dashboard and panes
 run in Windows Terminal, the menu bar app is macOS only, and the files are not signed, so Windows asks
 before the first run. The app is not notarized yet: the first time, open it with right click › Open. For `cockpit` in the terminal, link the one inside the app:
 `ln -s "/Applications/Agent Cockpit.app/Contents/MacOS/cockpit" /usr/local/bin/cockpit`.

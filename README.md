@@ -145,7 +145,7 @@ cockpit todo        # the to-do list; `add call the venue @tomorrow`, `done 2`, 
 | `x` | close a pane (stops its agent), or hide a session started elsewhere: it keeps running there and shows again when it gets a new prompt · on an inbox item, `x` or `s` puts it away until it changes · questions take `y`/`⏎` or `n`/`esc` |
 | `X` | clean up for a new day: close every pane, or with `o` only the ones at rest · takes `y`, not `⏎` |
 | click | select a card; on a running pane, start typing into it · double click copies the word or URL under the pointer, triple click the line |
-| drag | select text inside one pane, copied when you let go · a card's title or the border between two cards arranges them |
+| drag | select text inside one pane, copied when you let go (on Linux through `wl-copy`, `xclip` or `xsel`, whichever is installed, otherwise by asking the terminal, which some ignore: the footer says which happened) · a card's title or the border between two cards arranges them |
 | wheel | scroll a pane back through its history (5000 lines); scrolling to the bottom or typing returns to the live screen. A full-screen program such as Claude Code scrolls itself: it gets the wheel when it asks for the mouse, arrow keys otherwise |
 | `!` | next card that needs you · `a` show only those |
 | `v` | grid or list · `t` tab titles on/off · `q` quit (panes keep running) |

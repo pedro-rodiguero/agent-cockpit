@@ -85,9 +85,9 @@ type parking struct {
 	Aside         map[string]bool `json:"aside,omitempty"`         // any pane the person set aside with s
 
 	// Sessions running outside cockpit (a terminal tab, Claude Desktop) set aside with s or hidden with
-	// x, by session ID, each with the last prompt it had then: a new prompt, or a turn in progress,
-	// means someone is using it again, and it comes back. Claude Desktop resuming an old conversation
-	// on start changes neither.
+	// x, and inbox items hidden with either, by ID, each with its mark then (see mark): a new prompt,
+	// or a turn in progress, means someone is using it again, and it comes back; an inbox item comes
+	// back when it changes. Claude Desktop resuming an old conversation on start changes nothing.
 	AsideSessions  map[string]string `json:"asideSessions,omitempty"`
 	HiddenSessions map[string]string `json:"hiddenSessions,omitempty"`
 }
@@ -166,13 +166,22 @@ func (p *parking) tendSessions(sessions []model.Session) bool {
 	changed := false
 	for _, s := range sessions {
 		for _, m := range []map[string]string{p.AsideSessions, p.HiddenSessions} {
-			if prompt, ok := m[s.ID]; ok && (s.State == model.Busy || s.LastPrompt != prompt) {
+			if was, ok := m[s.ID]; ok && (s.State == model.Busy || mark(s) != was) {
 				delete(m, s.ID)
 				changed = true
 			}
 		}
 	}
 	return changed
+}
+
+// mark is what changes when a hidden session or item should show again: a session's last prompt, or
+// an inbox item's title, kind and last message.
+func mark(s model.Session) string {
+	if s.State == model.Inbox {
+		return s.Title + "\x00" + s.Detail + "\x00" + s.LastPrompt
+	}
+	return s.LastPrompt
 }
 
 // withoutHidden is snap without the sessions hidden with x.
@@ -338,6 +347,8 @@ func (a *App) wake(id string) {
 func (a *App) toggleAside() {
 	t, ok := a.selected()
 	switch {
+	case ok && t.isItem() && !t.isTask():
+		a.confirmHideSession(t) // an inbox item lives in the rail already: s puts it away instead
 	case ok && t.pane == nil && t.sess != nil && !t.isTask() && !t.isItem():
 		a.toggleSessionAside(t)
 	case !ok || !t.livePane():
@@ -365,7 +376,7 @@ func (a *App) toggleSessionAside(t tile) {
 		a.unpark(t)
 		a.say("back in the grid")
 	default:
-		a.park.AsideSessions[t.sess.ID] = t.sess.LastPrompt
+		a.park.AsideSessions[t.sess.ID] = mark(*t.sess)
 		a.park.save(a.panes)
 		a.rebuild()
 		a.say("set aside in the rail · it comes back when it is used again, or with s on it")
@@ -378,9 +389,13 @@ func (a *App) confirmHideSession(t tile) {
 	if a.park == nil {
 		return
 	}
-	id, prompt, name := t.sess.ID, t.sess.LastPrompt, t.name()
-	a.confirm("hide "+name+"? it keeps running where it was started and shows again when it is used · y·⏎ yes · n·esc no", func() {
-		a.park.HiddenSessions[id] = prompt
+	id, was, name := t.sess.ID, mark(*t.sess), t.name()
+	question := "hide " + name + "? it keeps running where it was started and shows again when it is used · y·⏎ yes · n·esc no"
+	if t.isItem() {
+		question = "hide " + fit(firstOf(t.sess.Title, name), 50) + "? it shows again when it changes · y·⏎ yes · n·esc no"
+	}
+	a.confirm(question, func() {
+		a.park.HiddenSessions[id] = was
 		delete(a.park.AsideSessions, id)
 		a.park.save(a.panes)
 		a.snap = a.park.withoutHidden(a.snap)

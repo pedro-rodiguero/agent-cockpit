@@ -134,7 +134,7 @@ cockpit todo        # the to-do list; `add call the venue @tomorrow`, `done 2`, 
 | `b` | hide the rail, giving its room to the cards, or show it again; the header says how many items it holds while hidden, and the choice is kept |
 | `s` | set the selected pane or session aside in the rail, or bring it back from there; a session started elsewhere (a terminal tab, Claude Desktop) comes back by itself when it gets a new prompt |
 | `z` | zoom the selected card · typing goes to a zoomed pane · `z` or `esc` back to all panes |
-| `x` | close a pane (stops its agent), or hide a session started elsewhere: it keeps running there and shows again when it gets a new prompt · questions take `y`/`⏎` or `n`/`esc` |
+| `x` | close a pane (stops its agent), or hide a session started elsewhere: it keeps running there and shows again when it gets a new prompt · on an inbox item, `x` or `s` puts it away until it changes · questions take `y`/`⏎` or `n`/`esc` |
 | `X` | clean up for a new day: close every pane, or with `o` only the ones at rest · takes `y`, not `⏎` |
 | click | select a card; on a running pane, start typing into it · double click copies the word or URL under the pointer, triple click the line |
 | drag | select text inside one pane, copied when you let go · a card's title or the border between two cards arranges them |

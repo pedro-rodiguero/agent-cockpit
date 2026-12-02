@@ -42,6 +42,7 @@ Dashboard flags:
   -no-labels     don't write session state into terminal tab titles
   -list          start in the list view instead of the grid
   -select <id>   select this session once it shows up
+  -window        Windows: make the console window the app's, with its icon, title and size
 
 Settings: <user config dir>/agent-cockpit/config.json (see docs/configuration.md). These variables
 override it:
@@ -99,8 +100,12 @@ func runDashboard(args []string) error {
 	noLabels := fs.Bool("no-labels", false, "")
 	list := fs.Bool("list", false, "")
 	sel := fs.String("select", "", "")
+	window := fs.Bool("window", false, "")
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	_ = fs.Parse(args)
+	if *window {
+		setupWindow()
+	}
 	file := settings()
 	return tui.Run(source.Default(file), tui.Options{Interval: *interval, LabelTabs: !*noLabels, Grid: !*list, Settings: file, Select: *sel})
 }

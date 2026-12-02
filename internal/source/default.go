@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pedro-rodiguero/agent-cockpit/internal/config"
+	"github.com/pedro-rodiguero/agent-cockpit/internal/mux"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/todo"
 )
 
@@ -59,6 +60,7 @@ func Available(cfg config.Config) []Source {
 		&Tasks{Store: &todo.Store{Path: todo.DefaultPath()}},
 	}
 	for _, e := range FindExternal(os.Getenv("PATH")) {
+		e.Cache = mux.Dir()
 		all = append(all, e)
 	}
 	return all

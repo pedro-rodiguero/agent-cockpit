@@ -41,6 +41,8 @@ type arrangement struct {
 	Sizes map[string]cardSize `json:"sizes,omitempty"`
 	// RailHidden leaves the rail out of the grid view, its rows and all, to give the cards the room.
 	RailHidden bool `json:"railHidden,omitempty"`
+	// Tree is the free layout the person made (see freelayout.go); nil for the automatic grid.
+	Tree *node `json:"tree,omitempty"`
 }
 
 func loadArrangement(path string) *arrangement {
@@ -132,6 +134,13 @@ func (a *App) moveCard(dx, dy int) {
 		return
 	}
 	i := a.cur()
+	if a.lay.free {
+		if j := neighbour(a.lay.cells[:a.lay.count], i-a.lay.first, dx, dy); j >= 0 {
+			a.arr.Tree.swap(a.tiles[i].identity(), a.tiles[a.lay.first+j].identity())
+			a.changedTree()
+		}
+		return
+	}
 	j := i + dx
 	if dy != 0 {
 		j = i + dy*a.lay.cols
@@ -173,6 +182,11 @@ func (a *App) growCard(f float64) {
 		return
 	}
 	id := a.tiles[a.cur()].identity()
+	if a.lay.free {
+		a.arr.Tree.grow(id, f)
+		a.arr.save(a.allTiles())
+		return
+	}
 	s := a.arr.size(id)
 	a.arr.Sizes[id] = cardSize{s.W * f, s.H * f}.clamped()
 	a.arr.save(a.allTiles())
@@ -210,8 +224,13 @@ func (a *App) resetSizes() {
 	if a.arr == nil {
 		return
 	}
-	a.arr.Sizes = map[string]cardSize{}
+	free := a.arr.Tree != nil
+	a.arr.Sizes, a.arr.Tree = map[string]cardSize{}, nil
 	a.arr.save(a.allTiles())
+	if free {
+		a.say("back to the automatic grid")
+		return
+	}
 	a.say("every card the same size again")
 }
 
@@ -222,6 +241,7 @@ type cardDrag struct {
 	// Where the pointer is while a card is moved, and whether it has left the spot it was pressed on.
 	x, y  int
 	moved bool
+	b     border // dragBorder: the border
 }
 
 type dragKind int
@@ -230,6 +250,7 @@ const (
 	dragMove   dragKind = iota // by the title, onto another card
 	dragWidth                  // the border between card k and the next one in its row
 	dragHeight                 // the border between card k's row and the row below
+	dragBorder                 // a border of the free layout
 )
 
 // dragAt says what pressing the button at (x, y) would drag, if anything: the title row of a card moves
@@ -238,6 +259,19 @@ const (
 func (a *App) dragAt(x, y int) (*cardDrag, bool) {
 	l := a.lay
 	if a.arr == nil || a.view != gridView || a.zoom || a.help {
+		return nil, false
+	}
+	if l.free {
+		for _, b := range l.borders {
+			if b.line.contains(x, y) {
+				return &cardDrag{kind: dragBorder, b: b}, true
+			}
+		}
+		for k := 0; k < l.count; k++ {
+			if c := l.cell(k); c.contains(x, y) && y == c.y {
+				return &cardDrag{kind: dragMove, k: k}, true
+			}
+		}
 		return nil, false
 	}
 	for k := 0; k < l.count; k++ {
@@ -278,6 +312,9 @@ func (a *App) dragTo(x, y int) {
 	case dragMove:
 		// Nothing moves until the card is dropped: the grid shows which card is held and where it would land.
 		d.x, d.y, d.moved = x, y, true
+	case dragBorder:
+		d.b.resize(x, y)
+		a.relayout()
 	case dragWidth:
 		left, right := l.cell(d.k), l.cell(d.k+1)
 		total := left.w + right.w
@@ -336,9 +373,10 @@ func (a *App) endDrag(x, y int) {
 		return
 	}
 	from := a.lay.first + d.k
-	if to := a.dropTarget(from, x, y); to >= 0 {
-		a.swapCards(from, to)
-		a.sel = a.tiles[to].key
+	if to, s := a.dropSpot(from, x, y); to >= 0 {
+		key := a.tiles[from].key
+		a.dropCard(from, to, s)
+		a.sel = key
 		return
 	}
 	if a.mode == navMode {
@@ -346,13 +384,20 @@ func (a *App) endDrag(x, y int) {
 	}
 }
 
-// dropTarget is the grid card that the card at from would swap places with if dropped at (x, y), -1 when
-// a drop there changes nothing.
+// dropTarget is the grid card that the card at from would land on if dropped at (x, y), -1 when a drop
+// there changes nothing.
 func (a *App) dropTarget(from, x, y int) int {
-	if _, to := a.regionAt(x, y); to >= 0 && to != from && to < a.lay.mainN {
-		return to
+	to, _ := a.dropSpot(from, x, y)
+	return to
+}
+
+// dropSpot is the card the card at from would land on if dropped at (x, y), and on which side of it.
+func (a *App) dropSpot(from, x, y int) (int, side) {
+	_, to := a.regionAt(x, y)
+	if to < 0 || to == from || to >= a.lay.mainN {
+		return -1, onCenter
 	}
-	return -1
+	return to, dropSide(a.lay.cell(to-a.lay.first), x, y)
 }
 
 // moving is the card being dragged by its title and the card it would swap with if dropped now, each -1
@@ -375,6 +420,9 @@ func (a *App) dragGhost(lines []string) {
 		return
 	}
 	tag := " ✥ " + fit(a.tiles[held].name(), max(1, min(24, a.w-8))) + " "
+	if to, s := a.dropSpot(held, d.x, d.y); to >= 0 && s != onCenter {
+		tag += "▸ " + s.String() + " "
+	}
 	x := d.x + 2
 	if x+width(tag) > a.w {
 		x = d.x - 1 - width(tag) // no room on the right of the pointer: on its left

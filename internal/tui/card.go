@@ -54,6 +54,9 @@ func (a *App) renderTile(t tile, cw, ch int, selected bool, num int, drop dropRo
 		frame = cardFrame{border: cFaint, rule: "╌", side: "┆", note: " moving · drop it on another card "}
 	case dropTarget:
 		frame = cardFrame{border: cGoldHi, rule: "━", side: "┃", note: " drop here to swap places "}
+		if s := a.dropSideNow(); s != onCenter {
+			frame.note = " drop here to put it " + s.where() + " "
+		}
 	}
 
 	var body []string
@@ -92,6 +95,9 @@ func (a *App) dropBody(body []string, iw, ih int, drop dropRole) []string {
 		fg, bg, sign = cSoft, cPanelHi, "⇄ swap places"
 		if held, _ := a.moving(); held >= 0 {
 			sign = "⇄ swap with " + a.tiles[held].name()
+			if s := a.dropSideNow(); s != onCenter {
+				sign = map[side]string{onLeft: "◧", onRight: "◨", onTop: "⬒", onBottom: "⬓"}[s] + " " + a.tiles[held].name() + " goes " + s.where()
+			}
 		}
 	}
 	out := make([]string, ih)

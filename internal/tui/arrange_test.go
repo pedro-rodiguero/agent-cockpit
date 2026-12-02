@@ -106,7 +106,8 @@ func TestDragTheBorderBetweenCards(t *testing.T) {
 func TestDragACardByItsTitle(t *testing.T) {
 	a, _ := paneGrid(t, 3)
 	from, to := a.lay.cell(0), a.lay.cell(2)
-	press(a, mouse(mouseLeft, from.x+5, from.y, false), mouse(mouseLeft+mouseMotion, to.x+5, to.y+3, false), mouse(mouseLeft, to.x+5, to.y+3, true))
+	mx, my := to.x+to.w/2, to.y+to.h/2 // the middle of a card swaps; its edges place beside it
+	press(a, mouse(mouseLeft, from.x+5, from.y, false), mouse(mouseLeft+mouseMotion, mx, my, false), mouse(mouseLeft, mx, my, true))
 	if got := gridKeys(a); !equal(got, []string{"pane:p3", "pane:p2", "pane:p1"}) || a.sel != paneKey("p1") {
 		t.Fatalf("after the drop: %v, selected %s", got, a.sel)
 	}
@@ -131,7 +132,8 @@ func TestDraggingACardShowsWhereItLands(t *testing.T) {
 	if s := screenText(a); !strings.Contains(s, "moving") || !strings.Contains(s, "╌") || strings.Contains(s, "drop here") {
 		t.Fatalf("held over its own place:\n%s", s)
 	}
-	press(a, mouse(mouseLeft+mouseMotion, to.x+5, to.y+3, false))
+	mx, my := to.x+to.w/2, to.y+to.h/2
+	press(a, mouse(mouseLeft+mouseMotion, mx, my, false))
 	s := screenText(a)
 	if !strings.Contains(s, "drop here to swap places") || !strings.Contains(s, "release to swap") || !strings.Contains(s, "┏") || !strings.Contains(s, "⇄ swap with tmp") {
 		t.Fatalf("held over another card:\n%s", s)
@@ -141,10 +143,10 @@ func TestDraggingACardShowsWhereItLands(t *testing.T) {
 	}
 	lines, _ := a.compose()
 	a.dragGhost(lines)
-	if row := mdPlain(lines)[to.y+3]; !strings.Contains(row, "✥ tmp") || width(lines[to.y+3]) != a.w {
+	if row := mdPlain(lines)[my]; !strings.Contains(row, "✥ tmp") || width(lines[my]) != a.w {
 		t.Fatalf("no tag by the pointer, or a row of another width: %q", row)
 	}
-	press(a, mouse(mouseLeft, to.x+5, to.y+3, true))
+	press(a, mouse(mouseLeft, mx, my, true))
 	if s := screenText(a); strings.Contains(s, "moving") || strings.Contains(s, "drop here") || strings.Contains(s, "╌") || strings.Contains(s, "✥") {
 		t.Fatalf("after the drop:\n%s", s)
 	}

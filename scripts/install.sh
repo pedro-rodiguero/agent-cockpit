@@ -24,6 +24,12 @@ trap 'rm -f "$NEW"' EXIT
 
 echo "→ cockpit $VERSION"
 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$NEW" ./cmd/cockpit
+# Signed like the app, so macOS keeps the folder and Full Disk Access given to cockpit between builds:
+# an unsigned binary is a new program to macOS every time it changes.
+if [[ "$(uname -s)" == Darwin ]]; then
+	source scripts/signing.sh
+	sign_app "$NEW" "$LABEL.cli"
+fi
 
 if [[ "${NO_MENUBAR:-}" == 1 || "$(uname -s)" != Darwin ]]; then
 	mv -f "$NEW" "$PREFIX/cockpit"
@@ -58,8 +64,9 @@ cp menubar/icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # SwiftTerm's Metal shaders: without them the dashboard draws on the CPU, most of a core while agents print.
 rm -rf "$APP/Contents/Resources/SwiftTerm_SwiftTerm.bundle"
 cp -R menubar/.build/release/SwiftTerm_SwiftTerm.bundle "$APP/Contents/Resources/"
-# Ad-hoc signature: enough for notifications and for macOS to remember permissions between builds.
-codesign --force --sign - "$APP" >/dev/null
+# Signed with a certificate of this Mac's own: an ad-hoc signature would make every build a new app to
+# macOS, which would ask for each permission again.
+sign_app "$APP"
 
 cat >"$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

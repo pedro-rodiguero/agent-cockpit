@@ -17,7 +17,9 @@ if [[ "$(uname -s)" == Darwin ]]; then
 	# ps, not pkill, which leaves out its own ancestors: the app is one when this runs from a pane.
 	ps -axo pid=,command= | awk -v bin="$APP/Contents/MacOS/AgentCockpit" '{ pid = $1; $1 = ""; sub(/^ +/, "") } index($0, bin) == 1 { print pid }' | xargs kill 2>/dev/null || true
 	rm -rf "$APP"
-	echo "✓ removed $APP and its login item"
+	source "$(dirname "$0")/signing.sh"
+	remove_signing
+	echo "✓ removed $APP, its login item and its signing certificate"
 fi
 rm -f "$PREFIX/cockpit"
 echo "✓ removed $PREFIX/cockpit"

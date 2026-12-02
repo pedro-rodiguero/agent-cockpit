@@ -50,3 +50,19 @@ jobs:
         run: go test ./...
       - name: Build
         run: go build ./...
+      # The installer as a release builds it, for amd64 only: Inno Setup also compiles its [Code] section,
+      # so a mistake there fails here and not when a tag is pushed.
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          $dir = "build\amd64"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          foreach ($cmd in "cockpit", "cockpit-todo-server") {
+            go build -trimpath -o "$dir\$cmd.exe" "./cmd/$cmd"
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          Copy-Item README.md, LICENSE $dir
+          & $iscc /Qp "/DAppVersion=ci" "/DArch=amd64" "/DSourceDir=$PWD\$dir" "/DOutputDir=$PWD\dist" packaging\windows\cockpit.iss
+          if ($LASTEXITCODE) { exit 1 }

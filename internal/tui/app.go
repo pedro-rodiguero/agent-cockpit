@@ -110,6 +110,7 @@ type App struct {
 	launchers []launcher
 	col       *source.Collector
 	chats     chat.Reader               // used by the collect goroutine only
+	share     string                    // where each snapshot is left for `cockpit json`; "" in tests
 	mc        paneServer                // nil when the pane server could not be reached
 	focus     func(tty string) error    // brings a terminal tab to the front; term.Focus outside tests
 	stop      func(model.Session) error // stops a session's agent before it is resumed in a pane
@@ -216,6 +217,7 @@ func Run(col *source.Collector, opts Options) error {
 	defer restoreOnPanic(scr)
 	a := newApp(col, opts)
 	a.scr = scr
+	a.share = source.SharedSnapshotPath()
 	a.look = a.lookFrom.read(opts.Settings.Current(), time.Now())
 	useTheme(a.look)
 	a.w, a.h = scr.size()
@@ -420,6 +422,9 @@ func (a *App) collectLoop(ctx context.Context) {
 		cctx, cancel := context.WithTimeout(ctx, collectTimeout)
 		snap := a.col.Collect(cctx)
 		cancel()
+		if a.share != "" {
+			_ = source.ShareSnapshot(a.share, snap) // only spares other processes a pass of their own
+		}
 		cfg := a.opts.Settings.Current()
 		a.post(event{kind: evSnapshot, snap: snap, chats: readChats(&a.chats, snap.Sessions),
 			look: a.lookFrom.read(cfg, time.Now()), quiet: cfg.QuietAfter.Or(defaultQuietAfter), sync: a.syncProblem()})

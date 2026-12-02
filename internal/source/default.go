@@ -66,6 +66,9 @@ func Available(cfg config.Config) []Source {
 	return all
 }
 
+// SharedSnapshotPath is where a dashboard leaves its latest snapshot for other cockpit processes.
+func SharedSnapshotPath() string { return filepath.Join(mux.Dir(), "snapshot.json") }
+
 // ClaudeDirs lists the Claude Code config dirs to watch, default profile first: COCKPIT_CLAUDE_DIRS,
 // else the settings file's accounts.claude, else DetectClaudeDirs.
 func ClaudeDirs(cfg config.Config) []string {

@@ -54,6 +54,13 @@ Sources are polled, not watched. Polling every two seconds is simple, survives a
 or upgraded, and costs little because each source caches what it parsed by file size and modification
 time and only re-reads files that changed.
 
+A dashboard is not the only process that collects: the menu bar app runs `cockpit json` every few
+seconds, a new process each time. Two files in the cache directory keep those from doing the work twice.
+After each pass the dashboard leaves its snapshot in `snapshot.json`, and `cockpit json` prints that one
+while it is less than five seconds old instead of collecting. Each external source's last result and
+next run time are in `source-<name>.json`, so a source runs once every 15 seconds however many processes
+ask. Both are only a saving: without them, or with stale ones, every process collects for itself.
+
 ## The pane server
 
 Agents in panes have to outlive the dashboard (closing a terminal tab must not stop a twenty-minute

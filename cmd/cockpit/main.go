@@ -154,8 +154,12 @@ func runPanes(args []string) error {
 	return nil
 }
 
+// runJSON prints a snapshot: the one an open dashboard just took, or else one collected now.
 func runJSON() error {
-	snap := source.Default(settings()).Collect(context.Background())
+	snap, ok := source.LoadShared(source.SharedSnapshotPath(), time.Now())
+	if !ok {
+		snap = source.Default(settings()).Collect(context.Background())
+	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(snap)

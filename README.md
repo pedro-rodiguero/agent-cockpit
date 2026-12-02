@@ -93,6 +93,20 @@ run in Windows Terminal, the menu bar app is macOS only, and the files are not s
 before the first run. The app is not notarized yet: the first time, open it with right click › Open. For `cockpit` in the terminal, link the one inside the app:
 `ln -s "/Applications/Agent Cockpit.app/Contents/MacOS/cockpit" /usr/local/bin/cockpit`.
 
+**Debian, Ubuntu and their derivatives:** add the apt repository once, then install as any package. It
+brings `cockpit` and `cockpit-todo-server` to `/usr/bin`, an Agent Cockpit entry with its icon in the
+applications menu (it opens the dashboard in your terminal), and `xclip` or `wl-clipboard` so copying
+reaches the clipboard. `sudo apt upgrade` keeps it current.
+
+```sh
+curl -fsSL https://pedro-rodiguero.github.io/agent-cockpit/apt/agent-cockpit.gpg | sudo tee /usr/share/keyrings/agent-cockpit.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/agent-cockpit.gpg] https://pedro-rodiguero.github.io/agent-cockpit/apt stable main" | sudo tee /etc/apt/sources.list.d/agent-cockpit.list
+sudo apt update && sudo apt install agent-cockpit
+```
+
+Each release also has the packages, `agent-cockpit_<version>_<arch>.deb`, to install by hand with
+`sudo apt install ./agent-cockpit_<version>_amd64.deb`.
+
 **From source:**
 
 ```sh

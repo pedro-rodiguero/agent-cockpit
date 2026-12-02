@@ -1,0 +1,55 @@
+name: apt
+
+# Publishing a release puts its Debian packages in an apt repository on GitHub Pages, signed with the key
+# in the APT_SIGNING_KEY secret (an armored private key without a passphrase), so that
+#   sudo apt install agent-cockpit
+# installs cockpit and apt upgrade keeps it current. The repository holds the latest release only. Run by
+# hand, it republishes the latest release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then echo "::error::the APT_SIGNING_KEY secret is not set"; exit 1; fi
+          command -v apt-ftparchive || sudo apt-get install -y --no-install-recommends apt-utils
+          [ -n "$TAG" ] || TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)"
+          scripts/apt-repo.sh "$TAG" site/apt
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

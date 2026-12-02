@@ -323,3 +323,31 @@ func TestBHidesAndShowsTheRail(t *testing.T) {
 		t.Fatalf("shown again: rail %d", a.railN)
 	}
 }
+
+// An inbox item, such as a request from a teammate, is put away with s or x until it changes.
+func TestHideAnInboxItemUntilItChanges(t *testing.T) {
+	a, _, _ := appWithTabSession()
+	item := func(title string) []model.Session {
+		return []model.Session{{ID: "city:d1", Agent: "city", Name: "Ana", State: model.Inbox, Detail: "new demand",
+			Title: title, Since: time.Now()}}
+	}
+	a.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: item("Report for #83")}})
+	a.sel = "city:d1"
+	press(a, "s", "y")
+	if a.index("city:d1") >= 0 || a.snap.Count(model.Inbox) != 0 {
+		t.Fatal("s then y should hide the item")
+	}
+	a.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: item("Report for #83")}})
+	if a.index("city:d1") >= 0 {
+		t.Fatal("it came back unchanged")
+	}
+	a.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: item("Report for #83: new reply")}})
+	if a.index("city:d1") < 0 {
+		t.Fatal("a change should bring it back")
+	}
+	a.sel = "city:d1"
+	press(a, "x", "y")
+	if a.index("city:d1") >= 0 {
+		t.Fatal("x then y should hide it too")
+	}
+}

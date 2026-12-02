@@ -26,7 +26,7 @@ var helpKeys = [][]keyHint{
 		{"b", "hide the rail to give the cards its room, or show it again"},
 		{"f", "open any file in the session's folder, or a path: Markdown rendered, code colored, live as it changes"},
 		{"n", "new pane"},
-		{"x", "close a pane, stopping its agent; hide a session started elsewhere (it keeps running); delete a task"},
+		{"x", "close a pane, stopping its agent; hide a session started elsewhere (it keeps running) or an inbox item; delete a task"},
 		{"X", "clean up for a new day: close every pane, or only the ones at rest"},
 		{"s", "set a pane or session aside in the rail, or bring it back · quiet ones go there on their own"},
 		{"", "a quiet ssh pane is offered the rail (y · n · a always); ⏎ brings it back"},

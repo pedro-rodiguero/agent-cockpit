@@ -613,7 +613,7 @@ func (a *App) confirmClosePane() {
 		a.confirmDeleteTask(t)
 		return
 	}
-	if ok && t.pane == nil && t.sess != nil && !t.isTask() && !t.isItem() {
+	if ok && t.pane == nil && t.sess != nil && !t.isTask() {
 		a.confirmHideSession(t)
 		return
 	}

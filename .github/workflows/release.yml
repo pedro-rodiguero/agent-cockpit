@@ -2,7 +2,8 @@ name: release
 
 # A tag v* builds everything and opens a draft release to review and publish by hand: cockpit and
 # cockpit-todo-server for macOS, Linux and Windows, and Agent Cockpit.app (universal, with cockpit inside), with
-# SHA-256 sums, and a Windows installer (Start menu shortcut, icon, uninstaller). Run by hand, it only builds and keeps the files as an artifact.
+# SHA-256 sums, a Windows installer (Start menu shortcut, icon, uninstaller) and Debian packages. Publishing
+# the release puts the packages in the apt repository (apt.yml). Run by hand, it only builds and keeps the files as an artifact.
 #
 # The app is ad-hoc signed, not notarized: macOS asks to confirm the first open (right click › Open).
 
@@ -42,6 +43,10 @@ jobs:
             cp README.md LICENSE "$dir/"
             # A zip for Windows, which opens one without extra tools.
             if [ "$os" = windows ]; then zip -qr "dist/$dir.zip" "$dir"; else tar -czf "dist/$dir.tar.gz" "$dir"; fi
+          done
+          # Debian packages, for apt install from the repository the apt workflow publishes.
+          for arch in amd64 arm64; do
+            scripts/package-deb.sh "$version" "$arch" "cockpit-$version-linux-$arch" dist
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

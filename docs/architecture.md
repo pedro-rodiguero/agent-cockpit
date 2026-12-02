@@ -16,7 +16,7 @@ cockpit is one Go binary with three roles, plus an optional menu bar app.
                  │  mux.Server: per pane a PTY + VT emulator          │──► claude / codex / agy / shell
                  └────────────────────────────────────────────────────┘
 
- Agent Cockpit.app ──► runs `cockpit json` every 3s ──► menu + notifications
+ Agent Cockpit.app ──► runs `cockpit json` every 3s (9s while no agent works) ──► menu + notifications
 ```
 
 ## Packages

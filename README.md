@@ -148,7 +148,7 @@ cockpit todo        # the to-do list; `add call the venue @tomorrow`, `done 2`, 
 | drag | select text inside one pane, copied when you let go (on Linux through `wl-copy`, `xclip` or `xsel`, whichever is installed, otherwise by asking the terminal, which some ignore: the footer says which happened) · a card's title or the border between two cards arranges them |
 | wheel | scroll a pane back through its history (5000 lines); scrolling to the bottom or typing returns to the live screen. A full-screen program such as Claude Code scrolls itself: it gets the wheel when it asks for the mouse, arrow keys otherwise |
 | `!` | next card that needs you · `a` show only those |
-| `v` | grid or list · `t` tab titles on/off · `q` quit (panes keep running) |
+| `v` | grid or list · `t` tab titles on/off · `q` quit (panes keep running; `ctrl-c` does not quit, so a terminal habit can't close it) |
 | `+` | new task: `#group` and `@date` (`today`, `tomorrow`, `25/12`, `2027-01-31`) are optional |
 | `space` | complete the selected task · `u` reopens it · `⏎` or `e` edits it · `x` deletes it |
 | `?` | every key; the footer always shows the ones for the selected card |

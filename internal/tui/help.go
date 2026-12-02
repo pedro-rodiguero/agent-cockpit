@@ -44,7 +44,7 @@ var helpKeys = [][]keyHint{
 		{"!", "next card that needs you · a shows only those"},
 		{"v", "grid or list"},
 		{"t", "tab titles on or off"},
-		{"q", "quit; panes keep running"},
+		{"q", "quit; panes keep running · ctrl-c does not quit"},
 	},
 }
 

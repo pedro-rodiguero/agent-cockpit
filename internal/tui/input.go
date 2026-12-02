@@ -68,6 +68,7 @@ const (
 	actFiles
 	actToggleRail
 	actFlipSplit
+	actInterrupt
 )
 
 // binding is a key as navigation mode sees it.
@@ -77,7 +78,7 @@ type binding struct {
 }
 
 var navBindings = map[binding]action{
-	{keyRune, "q"}: actQuit, {keyCtrl, "c"}: actQuit,
+	{keyRune, "q"}: actQuit, {keyCtrl, "c"}: actInterrupt,
 	{keyEsc, ""}:   actEscape,
 	{keyRune, "v"}: actToggleView,
 	{keyUp, ""}:    actUp, {keyRune, "k"}: actUp,
@@ -241,6 +242,9 @@ func (a *App) navKey(k key) {
 	switch navAction(k) {
 	case actQuit:
 		a.quit = true
+	case actInterrupt:
+		// A terminal habit, and on Linux the reflex for copying: it must not end the dashboard.
+		a.say("ctrl-c does not quit: q does · selecting text with the mouse copies it")
 	case actEscape:
 		a.escape()
 	case actToggleView:

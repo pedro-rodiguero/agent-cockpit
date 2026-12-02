@@ -799,3 +799,18 @@ func TestCtrlNInAPaneStartsAnother(t *testing.T) {
 		t.Fatalf("the pane got %q: what was typed before ctrl-n should reach it, and ctrl-n should not", got)
 	}
 }
+
+func TestCtrlCDoesNotQuit(t *testing.T) {
+	a, _ := appWithPane()
+	press(a, "\x03")
+	if a.quit {
+		t.Fatal("ctrl-c quit the dashboard")
+	}
+	if !strings.Contains(a.flash.text, "q") {
+		t.Errorf("no hint about quitting: %q", a.flash.text)
+	}
+	press(a, "q")
+	if !a.quit {
+		t.Fatal("q did not quit")
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pedro-rodiguero/agent-cockpit/internal/model"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/mux"
 )
 
@@ -82,6 +83,13 @@ type parking struct {
 	Parked        map[string]bool `json:"parked,omitempty"`        // SSH panes in the rail, by paneIdentity
 	Declined      map[string]bool `json:"declined,omitempty"`      // panes the person keeps in the grid
 	Aside         map[string]bool `json:"aside,omitempty"`         // any pane the person set aside with s
+
+	// Sessions running outside cockpit (a terminal tab, Claude Desktop) set aside with s or hidden with
+	// x, by session ID, each with the last prompt it had then: a new prompt, or a turn in progress,
+	// means someone is using it again, and it comes back. Claude Desktop resuming an old conversation
+	// on start changes neither.
+	AsideSessions  map[string]string `json:"asideSessions,omitempty"`
+	HiddenSessions map[string]string `json:"hiddenSessions,omitempty"`
 }
 
 // inRail is every pane parking keeps in the rail, by paneIdentity.
@@ -116,6 +124,12 @@ func loadParking(path string) *parking {
 	if p.Aside == nil {
 		p.Aside = map[string]bool{}
 	}
+	if p.AsideSessions == nil {
+		p.AsideSessions = map[string]string{}
+	}
+	if p.HiddenSessions == nil {
+		p.HiddenSessions = map[string]string{}
+	}
 	return p
 }
 
@@ -145,6 +159,35 @@ func (p *parking) save(panes []mux.PaneInfo) {
 	if os.WriteFile(tmp, append(b, '\n'), 0o600) == nil {
 		_ = os.Rename(tmp, p.path)
 	}
+}
+
+// tendSessions forgets the sessions set aside or hidden that are in use again, and reports whether it did.
+func (p *parking) tendSessions(sessions []model.Session) bool {
+	changed := false
+	for _, s := range sessions {
+		for _, m := range []map[string]string{p.AsideSessions, p.HiddenSessions} {
+			if prompt, ok := m[s.ID]; ok && (s.State == model.Busy || s.LastPrompt != prompt) {
+				delete(m, s.ID)
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+// withoutHidden is snap without the sessions hidden with x.
+func (p *parking) withoutHidden(snap model.Snapshot) model.Snapshot {
+	if len(p.HiddenSessions) == 0 {
+		return snap
+	}
+	kept := make([]model.Session, 0, len(snap.Sessions))
+	for _, s := range snap.Sessions {
+		if _, hidden := p.HiddenSessions[s.ID]; !hidden {
+			kept = append(kept, s)
+		}
+	}
+	snap.Sessions = kept
+	return snap
 }
 
 // paneIdentity names a pane across cockpit restarts; the start time tells apart the panes of a pane
@@ -261,7 +304,13 @@ func (a *App) parkPane(id, msg string) {
 // one that went there by being quiet, which counts as quiet again from now.
 func (a *App) unpark(t tile) bool {
 	if t.pane == nil {
-		return false
+		if t.sess == nil || a.park == nil || !t.parked {
+			return false
+		}
+		delete(a.park.AsideSessions, t.sess.ID)
+		a.park.save(a.panes)
+		a.rebuild()
+		return true
 	}
 	back := t.place(time.Now()) == inQuiet
 	a.wake(t.pane.ID)
@@ -284,12 +333,15 @@ func (a *App) wake(id string) {
 	a.woke[id] = time.Now()
 }
 
-// toggleAside sets the selected pane aside in the rail, or brings a pane in the rail back to the grid.
+// toggleAside sets the selected pane or session aside in the rail, or brings one in the rail back to
+// the grid. A session running outside cockpit comes back by itself once it is used again.
 func (a *App) toggleAside() {
 	t, ok := a.selected()
 	switch {
+	case ok && t.pane == nil && t.sess != nil && !t.isTask() && !t.isItem():
+		a.toggleSessionAside(t)
 	case !ok || !t.livePane():
-		a.say("only a running pane can be set aside")
+		a.say("only a running pane or a session can be set aside")
 	case a.view != gridView:
 		a.say("panes are set aside in the grid view · v switches to it")
 	case t.place(time.Now()) != inGrid:
@@ -302,4 +354,37 @@ func (a *App) toggleAside() {
 		a.rebuild()
 		a.say("set aside in the rail · s or ⏎ on it brings it back")
 	}
+}
+
+func (a *App) toggleSessionAside(t tile) {
+	switch {
+	case a.view != gridView:
+		a.say("sessions are set aside in the grid view · v switches to it")
+	case a.park == nil:
+	case t.parked:
+		a.unpark(t)
+		a.say("back in the grid")
+	default:
+		a.park.AsideSessions[t.sess.ID] = t.sess.LastPrompt
+		a.park.save(a.panes)
+		a.rebuild()
+		a.say("set aside in the rail · it comes back when it is used again, or with s on it")
+	}
+}
+
+// confirmHideSession hides a session cockpit did not start: it keeps running where it is, in its
+// terminal tab or in Claude Desktop, and shows again once it is used.
+func (a *App) confirmHideSession(t tile) {
+	if a.park == nil {
+		return
+	}
+	id, prompt, name := t.sess.ID, t.sess.LastPrompt, t.name()
+	a.confirm("hide "+name+"? it keeps running where it was started and shows again when it is used · y·⏎ yes · n·esc no", func() {
+		a.park.HiddenSessions[id] = prompt
+		delete(a.park.AsideSessions, id)
+		a.park.save(a.panes)
+		a.snap = a.park.withoutHidden(a.snap)
+		a.rebuild()
+		a.say("hid " + name)
+	})
 }

@@ -481,6 +481,12 @@ func (a *App) handle(ev event) {
 	case evSnapshot:
 		a.loading = false
 		a.snap, a.convs = markAsked(ev.snap, ev.chats), ev.chats
+		if a.park != nil {
+			if a.park.tendSessions(a.snap.Sessions) {
+				a.park.save(a.panes)
+			}
+			a.snap = a.park.withoutHidden(a.snap)
+		}
 		if ev.quiet > 0 {
 			quietAfter = ev.quiet
 		}
@@ -589,6 +595,7 @@ func (a *App) placing() placing {
 	pl := placing{woke: a.woke}
 	if a.park != nil {
 		pl.parked = a.park.inRail()
+		pl.asideSessions = a.park.AsideSessions
 	}
 	if a.arr != nil {
 		pl.order = a.arr.positions()

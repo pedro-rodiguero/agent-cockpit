@@ -256,3 +256,46 @@ func TestSetAPaneAside(t *testing.T) {
 		t.Fatalf("still aside: rail %d", a.railN)
 	}
 }
+
+// A session started elsewhere, such as one Claude Desktop resumed on start, can be set aside and hidden;
+// it comes back once it is given a new prompt.
+func TestSetASessionAsideAndHideIt(t *testing.T) {
+	a, _, _ := appWithTabSession()
+	sessions := func(prompt string, st model.State) []model.Session {
+		return []model.Session{{ID: "claude:s1", Agent: "claude", Name: "api", PID: 4321, Cwd: "/srv/api",
+			NativeID: "s1", State: st, LastPrompt: prompt, Since: time.Now()}}
+	}
+	snapshot := func(prompt string, st model.State) {
+		a.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: sessions(prompt, st)}})
+	}
+	snapshot("old", model.Asked)
+
+	press(a, "s")
+	if i := a.index("claude:s1"); i < 0 || a.tiles[i].place(time.Now()) != inParked {
+		t.Fatal("s should put the session in the rail, even on an old question")
+	}
+	snapshot("old", model.Asked) // a restart that resumes it changes nothing
+	if a.railN != 1 {
+		t.Fatal("the session came back without being used")
+	}
+	snapshot("new prompt", model.Idle)
+	if a.railN != 0 || len(a.park.AsideSessions) != 0 {
+		t.Fatal("a new prompt should bring it back")
+	}
+
+	a.sel = "claude:s1"
+	press(a, "x", "y")
+	if a.index("claude:s1") >= 0 || a.snap.Count(model.Idle) != 0 {
+		t.Fatal("x then y should hide the session")
+	}
+	b := newTestApp(gridView, 160, 40)
+	b.park = loadParking(a.park.path)
+	b.handle(event{kind: evSnapshot, snap: model.Snapshot{Sessions: sessions("new prompt", model.Idle)}})
+	if b.index("claude:s1") >= 0 {
+		t.Fatal("hidden sessions should stay hidden after a restart")
+	}
+	snapshot("new prompt", model.Busy)
+	if a.index("claude:s1") < 0 {
+		t.Fatal("a turn in progress should show it again")
+	}
+}

@@ -588,6 +588,10 @@ func (a *App) confirmClosePane() {
 		a.confirmDeleteTask(t)
 		return
 	}
+	if ok && t.pane == nil && t.sess != nil && !t.isTask() && !t.isItem() {
+		a.confirmHideSession(t)
+		return
+	}
 	if !ok || t.pane == nil {
 		a.say("x closes panes opened by cockpit")
 		return

@@ -54,6 +54,8 @@ override it:
 External sources: any executable named cockpit-source-<name> on PATH. See docs/sources.md.
 `
 
+//go:generate go run ../../internal/winres/cmd/syso -ico ../../packaging/windows/cockpit.ico
+
 func main() {
 	args := os.Args[1:]
 	cmd := ""

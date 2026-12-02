@@ -299,3 +299,27 @@ func TestSetASessionAsideAndHideIt(t *testing.T) {
 		t.Fatal("a turn in progress should show it again")
 	}
 }
+
+func TestBHidesAndShowsTheRail(t *testing.T) {
+	a, _ := paneGrid(t, 3)
+	a.sel = paneKey("p2")
+	press(a, "s")
+	if a.railN != 1 {
+		t.Fatalf("rail %d", a.railN)
+	}
+	a.sel = paneKey("p2")
+	press(a, "b")
+	if a.railN != 0 || a.railHidden != 1 || len(a.tiles) != 2 || a.index(paneKey("p2")) >= 0 {
+		t.Fatalf("rail %d hidden %d tiles %d", a.railN, a.railHidden, len(a.tiles))
+	}
+	if a.sel == paneKey("p2") || !strings.Contains(a.viewInfo(), "rail hidden (1)") {
+		t.Fatalf("sel %q info %q", a.sel, a.viewInfo())
+	}
+	if !loadArrangement(a.arr.path).RailHidden || !a.park.Aside[paneIdentity(*a.hiddenTiles[0].pane)] {
+		t.Fatal("hiding the rail should be remembered, and keep what is in it")
+	}
+	press(a, "b")
+	if a.railN != 1 || a.railHidden != 0 {
+		t.Fatalf("shown again: rail %d", a.railN)
+	}
+}

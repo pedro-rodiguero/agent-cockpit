@@ -64,6 +64,7 @@ const (
 	actEvenSizes
 	actCleanup
 	actFiles
+	actToggleRail
 )
 
 // binding is a key as navigation mode sees it.
@@ -103,6 +104,7 @@ var navBindings = map[binding]action{
 	{keyRune, "u"}:   actUndo,
 	{keyRune, "m"}:   actPlan,
 	{keyRune, "f"}:   actFiles,
+	{keyRune, "b"}:   actToggleRail,
 	{keyRune, "s"}:   actAside,
 	{keyShiftUp, ""}: actMoveUp, {keyRune, "K"}: actMoveUp,
 	{keyShiftDown, ""}: actMoveDown, {keyRune, "J"}: actMoveDown,
@@ -292,6 +294,8 @@ func (a *App) navKey(k key) {
 		a.undoComplete()
 	case actPlan:
 		a.openPlan()
+	case actToggleRail:
+		a.toggleRail()
 	case actFiles:
 		a.openPicker()
 	case actAside:

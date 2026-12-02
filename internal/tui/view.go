@@ -160,6 +160,9 @@ func (a *App) viewInfo() string {
 	if a.onlyAttn {
 		info += " · needs me only"
 	}
+	if a.railHidden > 0 {
+		info += fmt.Sprintf(" · rail hidden (%d) · b", a.railHidden)
+	}
 	return info
 }
 

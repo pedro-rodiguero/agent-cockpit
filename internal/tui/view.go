@@ -364,7 +364,7 @@ func (a *App) footer(w, y int) (string, cursor) {
 	case held >= 0:
 		foot += paint(cGoldHi, cBg, fit("moving "+a.tiles[held].name(), w/2)) + paint(cFaint, cBg, "   on another card's middle it swaps, on an edge it goes on that side · release here to leave it")
 	case a.mode == insertMode:
-		foot += paint(cGoldHi, cBg, "typing into the agent   ") + key("ctrl-q", "back to cockpit")
+		foot += paint(cGoldHi, cBg, "typing into the agent   ") + key("ctrl-q", "back to cockpit") + key("ctrl-n", "new pane")
 		if a.zoom {
 			foot += key("esc", "all panes")
 		} else {

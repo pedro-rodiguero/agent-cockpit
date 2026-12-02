@@ -20,7 +20,7 @@ func TestURLPrefillsTheIssue(t *testing.T) {
 	if !strings.HasPrefix(body, "Let me pin a pane\nso it stays on the left\n") || !strings.Contains(body, "cockpit v0.3.0 · "+runtime.GOOS) {
 		t.Errorf("body = %q", body)
 	}
-	if q.Get("labels") != "suggestion" || !strings.HasPrefix(u.String(), NewIssue+"?") {
+	if q.Get("template") != "suggestion.md" || !strings.HasPrefix(u.String(), NewIssue+"?") {
 		t.Errorf("url = %s", u)
 	}
 }

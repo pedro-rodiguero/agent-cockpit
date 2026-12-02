@@ -14,7 +14,8 @@ const NewIssue = "https://github.com/pedro-rodiguero/agent-cockpit/issues/new"
 // maxTitle keeps the issue title to a line; the full text always goes in the body.
 const maxTitle = 80
 
-// URL is the new-issue page with text as the suggestion, labelled, with the version and system below.
+// URL is the new-issue page with text as the suggestion and the version and system below. The issue
+// template gives it the suggestion label: GitHub ignores a labels parameter from people who cannot triage.
 func URL(text, version string) string {
 	text = strings.TrimSpace(text)
 	title, _, _ := strings.Cut(text, "\n")
@@ -22,6 +23,6 @@ func URL(text, version string) string {
 		title = strings.TrimSpace(string(r[:maxTitle-1])) + "…"
 	}
 	body := text + "\n\n---\ncockpit " + version + " · " + runtime.GOOS + "/" + runtime.GOARCH
-	q := url.Values{"title": {title}, "body": {body}, "labels": {"suggestion"}}
+	q := url.Values{"template": {"suggestion.md"}, "title": {title}, "body": {body}}
 	return NewIssue + "?" + q.Encode()
 }

@@ -93,6 +93,107 @@ begin
   RegWriteExpandStringValue(HKCU, EnvKey, 'Path', Paths);
 end;
 
+// Before this installer, cockpit came as a zip: people ran cockpit.exe from where they unpacked it,
+// usually Downloads, or put it on their PATH. Setup cannot replace those copies, so it offers to remove
+// them; otherwise an old cockpit keeps opening, and an old pane server keeps running the panes.
+var
+  OldCopies: TStringList;
+
+procedure AddIfCockpit(Dir: string);
+var
+  F: string;
+begin
+  if Dir = '' then exit;
+  F := AddBackslash(RemoveQuotes(Dir)) + 'cockpit.exe';
+  if (CompareText(F, ExpandConstant('{app}\cockpit.exe')) <> 0) and FileExists(F) and (OldCopies.IndexOf(F) < 0) then
+    OldCopies.Add(F);
+end;
+
+procedure AddFromPath(Paths: string);
+var
+  P: Integer;
+begin
+  Paths := Paths + ';';
+  P := Pos(';', Paths);
+  while P > 0 do
+  begin
+    AddIfCockpit(Trim(Copy(Paths, 1, P - 1)));
+    Delete(Paths, 1, P);
+    P := Pos(';', Paths);
+  end;
+end;
+
+// AddFromFolder looks for cockpit.exe in Dir and the folders under it, Depth levels down.
+procedure AddFromFolder(Dir: string; Depth: Integer);
+var
+  R: TFindRec;
+begin
+  AddIfCockpit(Dir);
+  if (Depth = 0) or not FindFirst(AddBackslash(Dir) + '*', R) then exit;
+  try
+    repeat
+      if (R.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (R.Name <> '.') and (R.Name <> '..') then
+        AddFromFolder(AddBackslash(Dir) + R.Name, Depth - 1);
+    until not FindNext(R);
+  finally
+    FindClose(R);
+  end;
+end;
+
+// FindOldCopies looks on the PATH setup was started with, which holds the user's PATH already expanded,
+// and in Downloads.
+function FindOldCopies: TStringList;
+begin
+  OldCopies := TStringList.Create;
+  AddFromPath(GetEnv('PATH'));
+  AddFromFolder(ExpandConstant('{%USERPROFILE}\Downloads'), 2);
+  Result := OldCopies;
+end;
+
+function CockpitRunning: Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq cockpit.exe" /NH | find /I "cockpit.exe" >NUL',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+// PrepareToInstall stops a running cockpit, whichever copy it runs from, and removes the old copies.
+// Stopping it ends the agents in its panes, so setup asks first; a silent install goes ahead.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code, I: Integer;
+  List: string;
+  Old: TStringList;
+begin
+  Result := '';
+  List := '';
+  if CockpitRunning then
+  begin
+    if SuppressibleMsgBox('Agent Cockpit is running. Setup has to stop it, and any agent running in its panes will end.' + #13#10#13#10 +
+      'Stop it now?', mbConfirmation, MB_YESNO, IDYES) <> IDYES then
+    begin
+      Result := 'Close Agent Cockpit, then run setup again.';
+      exit;
+    end;
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM cockpit.exe /F /T', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Sleep(500);
+  end;
+
+  Old := FindOldCopies;
+  try
+    if Old.Count = 0 then exit;
+    for I := 0 to Old.Count - 1 do List := List + #13#10 + '  ' + Old[I];
+    if SuppressibleMsgBox('Older copies of cockpit were found:' + #13#10 + List + #13#10#13#10 +
+      'Remove them, so only the version being installed runs?', mbConfirmation, MB_YESNO, IDYES) = IDYES then
+      for I := 0 to Old.Count - 1 do
+        if not DeleteFile(Old[I]) then
+          Log('could not remove ' + Old[I]);
+  finally
+    Old.Free;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then AddToPath(ExpandConstant('{app}'));

@@ -107,6 +107,13 @@ reinstalling, quits the running app first; your panes keep running. `./scripts/u
 what it installed. The first time cockpit focuses a tab, macOS asks whether your terminal may control
 Terminal.app or iTerm2.
 
+**Updating:** `cockpit update` replaces a downloaded `cockpit` (and the `cockpit-todo-server` next to it,
+if there is one) with the latest release, after checking it against `SHA256SUMS`; `cockpit update -check`
+only says whether there is a newer one. Where cockpit sits in a folder you cannot write to, run it with
+`sudo`. It leaves Agent Cockpit.app alone, since changing it would break its signature: download the new
+`.zip`, or run `./scripts/install.sh` again from your checkout. A build from source updates from its
+checkout too (`git pull` and the install script); `-force` replaces it with the release anyway.
+
 ## Use
 
 ```sh

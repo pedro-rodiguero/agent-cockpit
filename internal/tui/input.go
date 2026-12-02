@@ -65,6 +65,7 @@ const (
 	actCleanup
 	actFiles
 	actToggleRail
+	actFlipSplit
 )
 
 // binding is a key as navigation mode sees it.
@@ -105,6 +106,7 @@ var navBindings = map[binding]action{
 	{keyRune, "m"}:   actPlan,
 	{keyRune, "f"}:   actFiles,
 	{keyRune, "b"}:   actToggleRail,
+	{keyRune, "-"}:   actFlipSplit,
 	{keyRune, "s"}:   actAside,
 	{keyShiftUp, ""}: actMoveUp, {keyRune, "K"}: actMoveUp,
 	{keyShiftDown, ""}: actMoveDown, {keyRune, "J"}: actMoveDown,
@@ -294,6 +296,8 @@ func (a *App) navKey(k key) {
 		a.undoComplete()
 	case actPlan:
 		a.openPlan()
+	case actFlipSplit:
+		a.flipSplit()
 	case actToggleRail:
 		a.toggleRail()
 	case actFiles:
@@ -408,6 +412,17 @@ func (a *App) move(dx, dy int) {
 		case dx < 0 && l.mainN > 0:
 			a.railSel = a.sel
 			a.selectIndex(a.indexIn(a.gridSel, 0, l.mainN, l.first))
+		}
+		return
+	}
+	if l.free {
+		k := i - l.first
+		switch j := neighbour(l.cells[:l.count], k, dx, dy); {
+		case j >= 0:
+			a.selectIndex(l.first + j)
+		case dx > 0 && l.rail.w > 0:
+			a.gridSel = a.sel
+			a.selectIndex(a.indexIn(a.railSel, l.mainN, len(a.tiles), l.mainN))
 		}
 		return
 	}

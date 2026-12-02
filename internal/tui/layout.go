@@ -58,7 +58,9 @@ type layout struct {
 	count       int  // tiles on the current page
 	perPage     int  // tiles on a full page: the paging step
 	page, pages int
-	cells       []rect // the cards of the page when the person sized them (arrange); nil for an even grid
+	cells       []rect   // the cards of the page when the person sized them (arrange); nil for an even grid
+	free        bool     // cells come from the person's free layout, which shows every card on one page
+	borders     []border // the free layout's borders between parts, which the mouse drags
 }
 
 // computeLayout lays out n tiles, the last railN of which belong in the rail, with tile sel selected.

@@ -693,7 +693,7 @@ func (a *App) hasPane(id string) bool {
 // relayout recomputes the layout for the current state and resizes visible panes to their cards.
 func (a *App) relayout() {
 	a.lay = computeLayout(a.w, a.h, len(a.tiles), a.railN, a.view, a.zoom, a.index(a.sel), a.lay.page)
-	if !a.zoom {
+	if !a.zoom && !a.layFree() {
 		a.lay.arrange(a.sizeOf)
 	}
 	a.syncPaneSizes()

@@ -412,7 +412,10 @@ func (a *App) footerMessage() string {
 // field highlighted and always in view.
 func matchList(pr *prompt, room int) string {
 	item := func(i int) string {
-		name := matchName(pr.matches[i])
+		name := pr.matches[i]
+		if !pr.ssh {
+			name = matchName(name)
+		}
 		if pr.cycling && i == pr.at {
 			return paintBold(cBg, cGold, " "+name+" ")
 		}
@@ -462,7 +465,14 @@ func (a *App) promptLine(w, y int) (string, cursor) {
 				line += paint(cMuted, cPanel, " "+l.label+"  ")
 			}
 		}
-		line += paint(cGold, cPanel, "  dir ▸ ") + paint(cInk, cPanel, string(pr.text))
+		field, hint := "  dir ▸ ", "   ←→ agent · tab complete · ⏎ start · esc cancel"
+		if pr.ssh {
+			field, hint = "  host ▸ ", "   ←→ agent · tab complete · ⏎ connect · esc cancel"
+			if len(pr.hosts) == 0 {
+				hint = "   no hosts in ~/.ssh/config · type user@host · ⏎ connect"
+			}
+		}
+		line += paint(cGold, cPanel, field) + paint(cInk, cPanel, string(pr.text))
 		cur = cursor{x: width(line), y: y, show: true}
 		line += paint(cFaint, cPanel, pr.ghost())
 		switch {
@@ -471,7 +481,7 @@ func (a *App) promptLine(w, y int) (string, cursor) {
 		case len(pr.matches) > 1:
 			line += matchList(pr, w-width(line))
 		default:
-			line += paint(cFaint, cPanel, "   ←→ agent · tab complete · ⏎ start · esc cancel")
+			line += paint(cFaint, cPanel, hint)
 		}
 	case promptReply, promptTask, promptFeedback:
 		line = paint(cGold, cPanel, " "+pr.label+" ▸ ")

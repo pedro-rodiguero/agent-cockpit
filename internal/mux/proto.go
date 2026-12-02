@@ -14,8 +14,8 @@ import (
 // running one should be replaced for. The server announces it on attach, so a dashboard can tell a
 // server older than itself, which ignores requests it does not know. Servers from before version 1
 // announce nothing. Version 2: titles no longer leak onto the screen (see oscFilter). Version 3: history. Version 4: wheel.
-// Version 5: a pane's foreground command and last activity.
-const ProtocolVersion = 5
+// Version 5: a pane's foreground command and last activity. Version 6: ssh panes, and the arguments a pane was started with.
+const ProtocolVersion = 6
 
 // Operations. Dashboards send attach, spawn, input, paste, resize, close and shutdown; the server sends
 // hello, panes, screen, spawned and error. Anyone may send select, which the server passes on to every
@@ -50,6 +50,7 @@ const (
 type PaneInfo struct {
 	ID       string    `json:"id"`
 	Agent    string    `json:"agent"`
+	Args     []string  `json:"args,omitempty"` // what the agent was started with
 	Cwd      string    `json:"cwd"`
 	PID      int       `json:"pid"`
 	Title    string    `json:"title,omitempty"` // last title the program set (OSC 0/2)
@@ -131,10 +132,11 @@ func SocketPath() string {
 }
 
 // Agents maps the agent names a spawn accepts to the command each one runs. "shell" is the user's
-// login shell, or Args when given.
+// login shell, or Args when given; "ssh" connects to the host its Args name.
 var Agents = map[string][]string{
 	"claude": {"claude"},
 	"codex":  {"codex"},
 	"agy":    {"agy"},
 	"shell":  {},
+	"ssh":    {"ssh"},
 }

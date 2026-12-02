@@ -489,8 +489,11 @@ func (a *App) reopen(t tile) {
 		return
 	}
 	old := t.pane
-	spec := mux.Msg{Op: mux.OpSpawn, Agent: old.Agent, Cwd: old.Cwd}
+	spec := mux.Msg{Op: mux.OpSpawn, Agent: old.Agent, Args: old.Args, Cwd: old.Cwd}
 	what := "started " + old.Agent + " again in " + tilde(old.Cwd)
+	if c, ok := paneSSH(*old); ok && old.Agent == "ssh" {
+		what = "connecting to " + c.host + " again"
+	}
 	if s, ok := a.paneSessions[old.ID]; ok {
 		if resumed, err := resumeSpec(s); err == nil {
 			spec, what = resumed, "resumed "+firstOf(s.Title, s.Name)
@@ -747,12 +750,37 @@ type prompt struct {
 	cycling    bool
 	at         int
 	before     string
+	// With ssh chosen the field takes a host instead, completed from hosts; other keeps what the
+	// field held for the other kind of agent, to give it back when the person switches again.
+	ssh   bool
+	hosts []string
+	other []rune
 }
 
 // refreshMatches lists the directories the typed path completes to, unless that is already done.
 func (pr *prompt) refreshMatches() {
-	if t := string(pr.text); t != pr.matchedFor {
+	t := string(pr.text)
+	switch {
+	case t == pr.matchedFor:
+	case pr.ssh:
+		pr.matches, pr.matchedFor, pr.listErr = hostMatches(pr.hosts, t), t, ""
+	default:
 		pr.matches, pr.matchedFor, pr.listErr = dirMatches(t), t, listProblem(t)
+	}
+}
+
+// chooseAgent selects launcher i of ls. Moving between ssh and the agents that start in a folder swaps
+// what the field holds, a host or a folder.
+func (pr *prompt) chooseAgent(ls []launcher, i int) {
+	pr.agent = i
+	if ssh := ls[i].agent == "ssh"; ssh != pr.ssh {
+		pr.ssh = ssh
+		pr.text, pr.other = pr.other, pr.text
+		if ssh && pr.hosts == nil {
+			home, _ := os.UserHomeDir()
+			pr.hosts = sshHosts(home)
+		}
+		pr.matchedFor = "\x00"
 	}
 }
 
@@ -886,9 +914,9 @@ func (a *App) pathKey(pr *prompt, k key) {
 		pr.tab(-1)
 		return
 	case k.code == keyUp || k.code == keyLeft || k.code == keyShiftTab:
-		pr.agent = (pr.agent + len(a.launchers) - 1) % len(a.launchers)
+		pr.chooseAgent(a.launchers, (pr.agent+len(a.launchers)-1)%len(a.launchers))
 	case k.code == keyDown || k.code == keyRight:
-		pr.agent = (pr.agent + 1) % len(a.launchers)
+		pr.chooseAgent(a.launchers, (pr.agent+1)%len(a.launchers))
 	case k.code == keyBackspace:
 		if len(pr.text) > 0 {
 			pr.text = pr.text[:len(pr.text)-1]
@@ -935,7 +963,11 @@ func (a *App) submit() {
 	text := strings.TrimSpace(string(pr.text))
 	switch pr.kind {
 	case promptNew:
-		a.startPane(a.launchers[pr.agent], text)
+		if pr.ssh {
+			a.startSSH(text)
+		} else {
+			a.startPane(a.launchers[pr.agent], text)
+		}
 	case promptReply:
 		a.closePrompt()
 		if text != "" {
@@ -966,6 +998,21 @@ func (a *App) startPane(l launcher, typed string) {
 	if a.send(mux.Msg{Op: mux.OpSpawn, Agent: l.agent, Env: profileEnv(l.profile), Cwd: dir, Cols: cols, Rows: rows}) {
 		a.rememberPaneDir(dir)
 		a.say("starting " + l.label + " in " + tilde(dir) + "…")
+	}
+}
+
+// startSSH opens a pane connected to the host typed, from the home folder. Nothing typed keeps the
+// prompt open.
+func (a *App) startSSH(typed string) {
+	args := sshArgs(typed)
+	if len(args) == 0 {
+		a.say("type a host to connect to")
+		return
+	}
+	a.closePrompt()
+	cols, rows := a.newPaneSize()
+	if a.send(mux.Msg{Op: mux.OpSpawn, Agent: "ssh", Args: args, Cols: cols, Rows: rows}) {
+		a.say("connecting to " + strings.Join(args, " ") + "…")
 	}
 }
 

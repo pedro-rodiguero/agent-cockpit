@@ -311,7 +311,7 @@ func (s *Server) spawn(m Msg) (string, error) {
 	id := strconv.Itoa(s.nextID)
 	now := time.Now()
 	p := &pane{term: f, in: newFeed(), emu: emu, lastIO: now, info: PaneInfo{
-		ID: id, Agent: m.Agent, Cwd: cwd, PID: f.PID(), Cols: cols, Rows: rows,
+		ID: id, Agent: m.Agent, Args: m.Args, Cwd: cwd, PID: f.PID(), Cols: cols, Rows: rows,
 		Started: now, Title: filepath.Base(cwd), LastIO: now,
 	}}
 	s.panes[id] = p

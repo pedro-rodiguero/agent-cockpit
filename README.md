@@ -40,7 +40,7 @@ own, shows each one as a card with its live conversation, and keeps what needs y
   arrange: `H J K L` (or shift and an arrow) move the selected card, `>` and `<` make it bigger or
   smaller, `=` evens them out again, and the mouse drags a card by its title onto another or drags the
   border between two cards. The order and sizes are kept in `arrangement.json`. `v` switches to a list with a reading pane for the selected session.
-- **Runs agents in panes.** `n` starts Claude Code, Codex, agy or a shell inside a card: a real
+- **Runs agents in panes.** `n` starts Claude Code, Codex, agy, a shell or an SSH connection inside a card: a real
   interactive terminal. The panes belong to a small background server (`cockpit serve`), so they keep
   running after you close the dashboard and come back when you reopen it. `⏎` on a pane whose program
   exited reopens it, resuming the same conversation when cockpit knows which one it was.
@@ -126,7 +126,7 @@ cockpit todo        # the to-do list; `add call the venue @tomorrow`, `done 2`, 
 | `m` | read the selected Claude Code session's plan (`<config>/plans/<slug>.md`), rendered and updated live as the agent rewrites it (a session in plan mode opens it before the plan is written, and it fills in as Claude writes it; while you type into a pane, the footer says when its plan changed, `ctrl-q` then `m` reads it): `j k` scroll, `space b` page, `[ ]` previous/next section, `g G` top/end, `r` sends feedback on the plan to the session, `esc` closes |
 | `f` | open any file: the files in the selected session's folder are listed, the ones changed last first; typing narrows them the way an editor's quick open does, and a path (`/`, `~/`, `./`) opens that file or lists that folder. Markdown is rendered (`s` shows its source), code is colored as VS Code's Dark+ and Light+ themes color it, with line numbers, and a binary file shows as a hex dump; the file updates live as an agent changes it. `esc` goes back to the list |
 | `H` `J` `K` `L` | move the selected card in the grid (also shift and an arrow) · `>` `<` bigger or smaller · `=` every card the same size · the mouse drags a card by its title, or the border between two cards |
-| `s` | set the selected pane aside in the rail, or bring it back from there |
+| `s` | set the selected pane or session aside in the rail, or bring it back from there; a session started elsewhere (a terminal tab, Claude Desktop) comes back by itself when it gets a new prompt |
 | `z` | zoom the selected card · typing goes to a zoomed pane · `z` or `esc` back to all panes |
 | `x` | close a pane (stops its agent) · questions take `y`/`⏎` or `n`/`esc` |
 | `X` | clean up for a new day: close every pane, or with `o` only the ones at rest · takes `y`, not `⏎` |

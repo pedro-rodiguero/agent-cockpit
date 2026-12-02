@@ -81,6 +81,9 @@ func (t tile) name() string {
 		return t.sess.Name
 	}
 	if t.pane != nil {
+		if c, ok := paneSSH(*t.pane); ok && t.pane.Agent == "ssh" {
+			return c.host
+		}
 		return filepath.Base(t.pane.Cwd)
 	}
 	return "?"

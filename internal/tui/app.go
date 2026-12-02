@@ -123,9 +123,13 @@ type App struct {
 	convs map[string]chat.Conversation // session ID → the end of its conversation and what its log says
 	panes []mux.PaneInfo
 	tiles []tile
-	railN int    // how many tiles at the end of tiles belong in the rail
-	sel   string // key of the selected tile
-	lay   layout
+	railN int // how many tiles at the end of tiles belong in the rail
+	// railHidden is how many tiles the rail would hold while the person keeps it hidden (b): they are
+	// left out of tiles.
+	railHidden  int
+	hiddenTiles []tile
+	sel         string // key of the selected tile
+	lay         layout
 	// The selection last held in the grid and in the rail, so moving between them returns to it.
 	gridSel, railSel string
 
@@ -625,9 +629,13 @@ func (a *App) rebuild() {
 	}
 	a.tiles = tiles
 	a.rememberPaneSessions()
-	a.railN = 0
+	a.railN, a.railHidden, a.hiddenTiles = 0, 0, nil
 	if a.view == gridView {
 		a.railN = railCount(tiles, now)
+	}
+	if a.railN > 0 && a.arr != nil && a.arr.RailHidden {
+		a.tiles, a.railHidden, a.railN = tiles[:len(tiles)-a.railN], a.railN, 0
+		a.hiddenTiles = tiles[len(a.tiles):]
 	}
 	a.forgetClosedPanes()
 	if a.index(a.sel) < 0 {

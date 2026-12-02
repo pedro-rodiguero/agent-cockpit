@@ -39,6 +39,8 @@ type arrangement struct {
 	path  string
 	Order []string            `json:"order,omitempty"`
 	Sizes map[string]cardSize `json:"sizes,omitempty"`
+	// RailHidden leaves the rail out of the grid view, its rows and all, to give the cards the room.
+	RailHidden bool `json:"railHidden,omitempty"`
 }
 
 func loadArrangement(path string) *arrangement {
@@ -161,7 +163,7 @@ func (a *App) swapCards(i, j int) {
 		}
 	}
 	a.arr.Order = order
-	a.arr.save(a.tiles)
+	a.arr.save(a.allTiles())
 	a.rebuild()
 }
 
@@ -173,7 +175,34 @@ func (a *App) growCard(f float64) {
 	id := a.tiles[a.cur()].identity()
 	s := a.arr.size(id)
 	a.arr.Sizes[id] = cardSize{s.W * f, s.H * f}.clamped()
-	a.arr.save(a.tiles)
+	a.arr.save(a.allTiles())
+}
+
+// allTiles is every tile, the ones a hidden rail leaves out included: what the arrangement keeps.
+func (a *App) allTiles() []tile {
+	if len(a.hiddenTiles) == 0 {
+		return a.tiles
+	}
+	return append(append([]tile(nil), a.tiles...), a.hiddenTiles...)
+}
+
+// toggleRail shows or hides the rail with b.
+func (a *App) toggleRail() {
+	if a.arr == nil {
+		return
+	}
+	if a.view != gridView {
+		a.say("the rail is part of the grid view · v switches to it")
+		return
+	}
+	a.arr.RailHidden = !a.arr.RailHidden
+	a.arr.save(a.allTiles())
+	a.rebuild()
+	if a.arr.RailHidden {
+		a.say("rail hidden · b shows it again")
+	} else {
+		a.say("rail shown")
+	}
 }
 
 // resetSizes gives every card the same size again.
@@ -182,7 +211,7 @@ func (a *App) resetSizes() {
 		return
 	}
 	a.arr.Sizes = map[string]cardSize{}
-	a.arr.save(a.tiles)
+	a.arr.save(a.allTiles())
 	a.say("every card the same size again")
 }
 
@@ -303,7 +332,7 @@ func (a *App) endDrag(x, y int) {
 	d := a.drag
 	a.drag = nil
 	if d.kind != dragMove {
-		a.arr.save(a.tiles)
+		a.arr.save(a.allTiles())
 		return
 	}
 	from := a.lay.first + d.k

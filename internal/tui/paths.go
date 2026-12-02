@@ -35,8 +35,9 @@ func untilde(p string) string {
 }
 
 // dirMatches lists the directories the last element of p completes to, as paths ending in "/", in the
-// form tilde gives. Case is ignored, as oh-my-zsh does by default, and symlinks to directories count.
-// Hidden directories are offered only when the typed name starts with a dot.
+// form tilde gives. As oh-my-zsh does by default, case is ignored and, when no name starts with what was
+// typed, names that contain it anywhere match instead: "agen" finds "loqed-agent-city". Symlinks to
+// directories count. Hidden directories are offered only when the typed name starts with a dot.
 func dirMatches(p string) []string {
 	dir, base := filepath.Split(untilde(p))
 	if dir == "" {
@@ -46,18 +47,30 @@ func dirMatches(p string) []string {
 	if err != nil {
 		return nil
 	}
-	var matches []string
+	var starts, contains []string
 	for _, e := range ents {
 		name := e.Name()
-		if !hasPrefixFold(name, base) || (strings.HasPrefix(name, ".") && !strings.HasPrefix(base, ".")) {
+		if strings.HasPrefix(name, ".") && !strings.HasPrefix(base, ".") {
+			continue
+		}
+		prefix := hasPrefixFold(name, base)
+		if !prefix && !containsFold(name, base) {
 			continue
 		}
 		full := filepath.Join(dir, name)
-		if e.IsDir() || (e.Type()&os.ModeSymlink != 0 && isDir(full)) {
-			matches = append(matches, tilde(full)+"/")
+		if !e.IsDir() && (e.Type()&os.ModeSymlink == 0 || !isDir(full)) {
+			continue
+		}
+		if prefix {
+			starts = append(starts, tilde(full)+"/")
+		} else {
+			contains = append(contains, tilde(full)+"/")
 		}
 	}
-	return matches
+	if len(starts) > 0 {
+		return starts
+	}
+	return contains
 }
 
 // listProblem says why the folder p completes in cannot be listed, when the system refuses it: macOS
@@ -92,7 +105,7 @@ func extendPath(p string, matches []string) string {
 	}
 	dir, base := filepath.Split(untilde(p))
 	common := commonPrefix(names)
-	if n, b := len([]rune(common)), len([]rune(base)); n < b || (n == b && common == base) {
+	if n, b := len([]rune(common)), len([]rune(base)); n < b || common == base || !containsFold(common, base) {
 		return p
 	}
 	if dir == "" {
@@ -105,6 +118,11 @@ func extendPath(p string, matches []string) string {
 func hasPrefixFold(s, prefix string) bool {
 	r, p := []rune(s), []rune(prefix)
 	return len(r) >= len(p) && strings.EqualFold(string(r[:len(p)]), prefix)
+}
+
+// containsFold is strings.Contains ignoring case.
+func containsFold(s, sub string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
 }
 
 // matchName is the last element of a match, with its slash: what a list of matches shows.

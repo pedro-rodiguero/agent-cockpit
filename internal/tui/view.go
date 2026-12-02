@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -480,6 +481,12 @@ func (a *App) promptLine(w, y int) (string, cursor) {
 			line += paint(cStuck, cPanel, "   "+pr.listErr)
 		case len(pr.matches) > 1:
 			line += matchList(pr, w-width(line))
+		case len(pr.matches) == 1 && pr.ghost() == "" && pr.matches[0] != filepath.ToSlash(string(pr.text)):
+			name := pr.matches[0] // a match the ghost cannot show: the name only contains what was typed
+			if !pr.ssh {
+				name = matchName(name)
+			}
+			line += paint(cFaint, cPanel, "   tab ▸ "+name)
 		default:
 			line += paint(cFaint, cPanel, hint)
 		}

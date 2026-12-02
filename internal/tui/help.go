@@ -45,6 +45,7 @@ var helpKeys = [][]keyHint{
 		{"v", "grid or list"},
 		{"t", "tab titles on or off"},
 		{"q", "quit; panes keep running · ctrl-c does not quit"},
+		{"S", "send a suggestion for cockpit: it opens as a GitHub issue, to send from the browser"},
 	},
 }
 

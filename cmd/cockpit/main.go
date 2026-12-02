@@ -36,6 +36,7 @@ Usage:
   cockpit select <id>      select a session in the dashboards that are open
   cockpit todo             the to-do list: list, add, done, reopen (cockpit todo help)
   cockpit update [-check]  install the latest release in place of this cockpit, or only say if there is one
+  cockpit suggest [text]   send a suggestion: opens it as a GitHub issue in the browser
   cockpit version          print the version
 
 Dashboard flags:
@@ -83,6 +84,8 @@ func main() {
 		err = runTodo(args)
 	case "update":
 		err = runUpdate(args)
+	case "suggest":
+		err = runSuggest(args)
 	case "version", "--version":
 		fmt.Println(version)
 	case "help", "-h", "--help":
@@ -110,7 +113,7 @@ func runDashboard(args []string) error {
 		setupWindow()
 	}
 	file := settings()
-	return tui.Run(source.Default(file), tui.Options{Interval: *interval, LabelTabs: !*noLabels, Grid: !*list, Settings: file, Select: *sel})
+	return tui.Run(source.Default(file), tui.Options{Interval: *interval, LabelTabs: !*noLabels, Grid: !*list, Settings: file, Select: *sel, Version: version})
 }
 
 // runPanes prints the server's panes. It never starts a server: with none running there are no panes.

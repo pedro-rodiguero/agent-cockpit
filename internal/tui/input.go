@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/pedro-rodiguero/agent-cockpit/internal/model"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/mux"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/peer"
+	"github.com/pedro-rodiguero/agent-cockpit/internal/suggest"
 	"github.com/pedro-rodiguero/agent-cockpit/internal/term"
 )
 
@@ -69,6 +71,7 @@ const (
 	actToggleRail
 	actFlipSplit
 	actInterrupt
+	actSuggest
 )
 
 // binding is a key as navigation mode sees it.
@@ -111,6 +114,7 @@ var navBindings = map[binding]action{
 	{keyRune, "b"}:   actToggleRail,
 	{keyRune, "-"}:   actFlipSplit,
 	{keyRune, "s"}:   actAside,
+	{keyRune, "S"}:   actSuggest,
 	{keyShiftUp, ""}: actMoveUp, {keyRune, "K"}: actMoveUp,
 	{keyShiftDown, ""}: actMoveDown, {keyRune, "J"}: actMoveDown,
 	{keyShiftLeft, ""}: actMoveLeft, {keyRune, "H"}: actMoveLeft,
@@ -242,6 +246,8 @@ func (a *App) navKey(k key) {
 	switch navAction(k) {
 	case actQuit:
 		a.quit = true
+	case actSuggest:
+		a.promptSuggestion()
 	case actInterrupt:
 		// A terminal habit, and on Linux the reflex for copying: it must not end the dashboard.
 		a.say("ctrl-c does not quit: q does · selecting text with the mouse copies it")
@@ -757,6 +763,7 @@ const (
 	promptConfirm                    // a yes/no question
 	promptTask                       // a task of the to-do list, new or edited
 	promptFeedback                   // feedback on the open document, for its session
+	promptSuggest                    // a suggestion for cockpit itself
 )
 
 type prompt struct {
@@ -855,7 +862,9 @@ func (pr *prompt) ghost() string {
 // insert adds typed or pasted text; control characters (a pasted newline) become spaces so the prompt
 // stays on one line.
 // multiline reports whether the prompt takes several lines: messages for a session do.
-func (pr *prompt) multiline() bool { return pr.kind == promptReply || pr.kind == promptFeedback }
+func (pr *prompt) multiline() bool {
+	return pr.kind == promptReply || pr.kind == promptFeedback || pr.kind == promptSuggest
+}
 
 func (pr *prompt) insert(s string) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
@@ -1016,8 +1025,40 @@ func (a *App) submit() {
 		if text != "" {
 			a.saveTask(pr.taskID, pr.group, text)
 		}
+	case promptSuggest:
+		a.closePrompt()
+		if text != "" {
+			a.sendSuggestion(text)
+		}
 	}
 }
+
+// promptSuggestion asks for a suggestion about cockpit itself.
+func (a *App) promptSuggestion() {
+	a.openPrompt(&prompt{kind: promptSuggest, label: "suggestion for cockpit"})
+}
+
+// sendSuggestion opens the suggestion as a prefilled GitHub issue, to be read and sent from the browser.
+// Where no browser opens (over SSH, say) the link is copied instead.
+func (a *App) sendSuggestion(text string) {
+	link := suggest.URL(text, a.opts.Version)
+	a.goSafe(func() {
+		if err := openURL(link); err == nil {
+			a.post(event{kind: evFlash, msg: "suggestion opened in the browser: send it from there · thanks!"})
+			return
+		}
+		if err := clipboard(link); err != nil && !errors.Is(err, errUnconfirmed) {
+			a.post(event{kind: evFlash, msg: "could not open the browser or copy the link: " + err.Error()})
+			return
+		}
+		a.post(event{kind: evFlash, msg: "no browser here: the suggestion's link is copied, open it to send it"})
+	})
+}
+
+// openURL opens a link in the browser; tests swap it.
+var openURL = defaultOpenURL
+
+var defaultOpenURL = term.Open
 
 // startPane spawns l in the directory typed. An invalid one keeps the prompt open to be corrected.
 func (a *App) startPane(l launcher, typed string) {

@@ -404,7 +404,7 @@ func (a *App) footerKeys(w int, key func(k, d string) string) string {
 	if a.view == gridView {
 		otherView = "list"
 	}
-	general := []keyHint{{"n", "new pane"}, {"+", "task"}, {"!", "next needing me"}, {"v", otherView}, {"q", "quit"}}
+	general := []keyHint{{"n", "new pane"}, {"+", "task"}, {"!", "next needing me"}, {"v", otherView}, {"q", "quit"}, {"S", "suggest"}}
 	tail := key("?", "keys")
 	out := own
 	for _, k := range general {
@@ -509,7 +509,7 @@ func (a *App) promptLine(w, y int) (string, cursor) {
 		default:
 			line += paint(cFaint, cPanel, hint)
 		}
-	case promptReply, promptTask, promptFeedback:
+	case promptReply, promptTask, promptFeedback, promptSuggest:
 		line = paint(cGold, cPanel, " "+pr.label+" ▸ ")
 		// New lines show as ↵, and a text longer than the room shows its end, where the cursor is.
 		text := strings.ReplaceAll(string(pr.text), "\n", "↵")
@@ -519,8 +519,11 @@ func (a *App) promptLine(w, y int) (string, cursor) {
 		line += paint(cInk, cPanel, text)
 		cur = cursor{x: width(line), y: y, show: true}
 		hint := "   ⏎ send · alt-⏎ new line · esc cancel"
-		if pr.kind == promptTask {
+		switch pr.kind {
+		case promptTask:
 			hint = "   #group @date (today, tomorrow, 25/12) · ⏎ save · esc cancel"
+		case promptSuggest:
+			hint = "   ⏎ open as a GitHub issue · alt-⏎ new line · esc cancel"
 		}
 		if width(line)+width(hint) <= w {
 			line += paint(cFaint, cPanel, hint)

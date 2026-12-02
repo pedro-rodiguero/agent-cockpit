@@ -29,6 +29,7 @@ type Options struct {
 	Grid      bool          // start in the grid rather than the list
 	Settings  *config.File  // the settings file; nil means the defaults
 	Select    string        // a session ID to select once it shows up
+	Version   string        // the cockpit version, quoted in suggestions
 }
 
 const (

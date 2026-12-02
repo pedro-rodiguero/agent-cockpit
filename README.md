@@ -125,6 +125,7 @@ cockpit open <id>   # focus a session's tab, or open an inbox item's link
 cockpit config      # the settings in effect and what was detected
 cockpit select <id> # select a session in the open dashboards
 cockpit todo        # the to-do list; `add call the venue @tomorrow`, `done 2`, `reopen`
+cockpit suggest     # send a suggestion (as a GitHub issue, opened in the browser)
 ```
 
 | key | action |
@@ -149,6 +150,7 @@ cockpit todo        # the to-do list; `add call the venue @tomorrow`, `done 2`, 
 | wheel | scroll a pane back through its history (5000 lines); scrolling to the bottom or typing returns to the live screen. A full-screen program such as Claude Code scrolls itself: it gets the wheel when it asks for the mouse, arrow keys otherwise |
 | `!` | next card that needs you · `a` show only those |
 | `v` | grid or list · `t` tab titles on/off · `q` quit (panes keep running; `ctrl-c` does not quit, so a terminal habit can't close it) |
+| `S` | send a suggestion for cockpit: it opens in the browser as a GitHub issue, to read and send from there (without a browser, the link is copied) |
 | `+` | new task: `#group` and `@date` (`today`, `tomorrow`, `25/12`, `2027-01-31`) are optional |
 | `space` | complete the selected task · `u` reopens it · `⏎` or `e` edits it · `x` deletes it |
 | `?` | every key; the footer always shows the ones for the selected card |

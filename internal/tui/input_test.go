@@ -784,3 +784,18 @@ func TestPathCompletesFromTheMiddleOfAName(t *testing.T) {
 		t.Fatalf("matches that contain the text extend to what they share: %q", string(pr.text))
 	}
 }
+
+func TestCtrlNInAPaneStartsAnother(t *testing.T) {
+	a, fs := appWithPane()
+	press(a, "\r", "ab", "\x0e") // ⏎ types into the pane; ctrl-n
+	if a.prompt == nil || a.prompt.kind != promptNew || a.mode != promptMode {
+		t.Fatalf("mode %v prompt %+v", a.mode, a.prompt)
+	}
+	var got string
+	for _, m := range fs.ops(mux.OpInput) {
+		got += string(m.Data)
+	}
+	if got != "ab" {
+		t.Fatalf("the pane got %q: what was typed before ctrl-n should reach it, and ctrl-n should not", got)
+	}
+}

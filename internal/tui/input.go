@@ -12,12 +12,14 @@ import (
 	"github.com/pedro-rodiguero/agent-cockpit/internal/term"
 )
 
-// leaveLetter with ctrl takes the keyboard back from a pane (ctrl-q), and zoomLetter with ctrl zooms in
-// or out of the pane being typed into (ctrl-z). Every other key goes to the agent, except Esc in a zoomed
-// pane, which goes back to all the panes.
+// leaveLetter with ctrl takes the keyboard back from a pane (ctrl-q), zoomLetter with ctrl zooms in or
+// out of the pane being typed into (ctrl-z), and newLetter with ctrl leaves it to start another pane
+// (ctrl-n). Every other key goes to the agent, except Esc in a zoomed pane, which goes back to all the
+// panes.
 const (
 	leaveLetter = "q"
 	zoomLetter  = "z"
+	newLetter   = "n"
 )
 
 // action is what a key does in navigation mode.
@@ -172,6 +174,10 @@ func (a *App) insertKey(k key) {
 		a.mode, a.zoom = navMode, false
 	case k.isCtrl(zoomLetter):
 		a.zoom = !a.zoom
+	case k.isCtrl(newLetter):
+		a.flushTyped()
+		a.mode, a.zoom = navMode, false
+		a.promptNewPane()
 	case k.code == keyEsc && a.zoom:
 		a.flushTyped()
 		a.mode, a.zoom = navMode, false

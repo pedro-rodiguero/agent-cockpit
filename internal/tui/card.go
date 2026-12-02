@@ -219,7 +219,7 @@ func insertNote(insert, zoom bool) string {
 	case insert && zoom:
 		return " typing into the agent · esc all panes · ctrl-q leaves "
 	case insert:
-		return " typing into the agent · ctrl-z zoom · ctrl-q leaves "
+		return " typing into the agent · ctrl-z zoom · ctrl-n new · ctrl-q leaves "
 	}
 	return ""
 }

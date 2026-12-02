@@ -31,6 +31,7 @@ var helpKeys = [][]keyHint{
 		{"s", "set a pane or session aside in the rail, or bring it back · quiet ones go there on their own"},
 		{"", "a quiet ssh pane is offered the rail (y · n · a always); ⏎ brings it back"},
 		{"ctrl-q", "leave a pane, and its zoom; every other key goes to the agent"},
+		{"ctrl-n", "from inside a pane, start another one"},
 		{"ctrl-z", "zoom in or out of the pane you are typing into"},
 	},
 	{

@@ -35,6 +35,7 @@ Usage:
   cockpit config           print the settings in effect, what was detected, and the settings file's path
   cockpit select <id>      select a session in the dashboards that are open
   cockpit todo             the to-do list: list, add, done, reopen (cockpit todo help)
+  cockpit update [-check]  install the latest release in place of this cockpit, or only say if there is one
   cockpit version          print the version
 
 Dashboard flags:
@@ -77,6 +78,8 @@ func main() {
 		err = runSelect(args)
 	case "todo":
 		err = runTodo(args)
+	case "update":
+		err = runUpdate(args)
 	case "version", "--version":
 		fmt.Println(version)
 	case "help", "-h", "--help":

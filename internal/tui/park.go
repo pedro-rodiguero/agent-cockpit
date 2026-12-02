@@ -174,7 +174,7 @@ func (a *App) tendParking(now time.Time) {
 	for i := range a.panes {
 		pn := &a.panes[i]
 		id := paneIdentity(*pn)
-		c, isSSH := parseSSH(pn.Foreground)
+		c, isSSH := paneSSH(*pn)
 		if a.park.Parked[id] {
 			if pn.Exited || !isSSH {
 				delete(a.park.Parked, id) // the connection ended: the pane is a shell to use again
@@ -182,7 +182,7 @@ func (a *App) tendParking(now time.Time) {
 			}
 			continue
 		}
-		if pn.Exited || !isSSH || pn.Agent != "shell" || a.park.Declined[id] {
+		if pn.Exited || !isSSH || (pn.Agent != "shell" && pn.Agent != "ssh") || a.park.Declined[id] {
 			continue
 		}
 		wait := sshQuietAfter

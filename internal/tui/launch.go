@@ -30,7 +30,7 @@ func launchers(dirs []string) []launcher {
 	if len(l) == 0 {
 		l = append(l, launcher{label: "claude", agent: "claude"})
 	}
-	return append(l, launcher{label: "codex", agent: "codex"}, launcher{label: "agy", agent: "agy"}, launcher{label: "shell", agent: "shell"})
+	return append(l, launcher{label: "codex", agent: "codex"}, launcher{label: "agy", agent: "agy"}, launcher{label: "shell", agent: "shell"}, launcher{label: "ssh", agent: "ssh"})
 }
 
 // isDefaultProfile reports whether dir is the config dir Claude Code uses when started without one:

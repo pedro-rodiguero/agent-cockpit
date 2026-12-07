@@ -39,6 +39,7 @@ Every message has an `op`; the other fields depend on it.
 | `history` | `id`, `rows` | ask for the pane's screen as it was `rows` lines further up; replies `history` |
 | `wheel` | `id`, `x`, `y`, `up` | turn the wheel one notch at column `x`, row `y` (from 0): a mouse report if the program asked for mouse events (DECSET 9, 1000, 1002 or 1003; SGR encoding with 1006), else three arrow keys if it is on the alternate screen, else nothing |
 | `select` | `id` | pass the request on to every attached dashboard, which selects session `id` (or the pane it runs in) once it has collected it. Any connection may send it without attaching: `cockpit select` does |
+| `view` | `args` | pass the request on to every attached dashboard, which shows the files in `args` (absolute paths) in its viewer; replies `viewed`, or `error` when no dashboard is attached. Any connection may send it without attaching: `cockpit view` does |
 
 `agent` is one of `claude`, `codex`, `agy`, `shell`. The program runs through the user's login shell
 (`$SHELL -lc`), so it sees the same `PATH` as in a new terminal tab. `env` entries (`KEY=value`) are
@@ -56,6 +57,8 @@ Code's session markers, are removed first.
 | `history` | `screen` | reply to `history`: rows from the scrollback (up to 5000 lines) followed by the screen, with `back`, the request clamped to what the scrollback holds, and `maxBack`, how much it holds |
 | `error` | `err` | reply to a request that failed |
 | `select` | `id` | another connection sent `select` |
+| `view` | `args` | another connection sent `view` |
+| `viewed` | | reply to `view`: at least one dashboard was told |
 
 A `screen` carries the visible rows only. Each row is a string exactly `cols` cells wide with SGR
 escape sequences, colors already mapped to cockpit's palette, so the dashboard can paste it into a card
@@ -71,8 +74,9 @@ connects again, which starts the newer server. Until then its footer says why. V
 5 added two pane fields: `fg`, the command line of the job in front of a shell pane when it is not the
 shell itself (read from the terminal's foreground process group every 3 seconds), and `lastIO`, when the
 pane last took input or printed anything, kept to within 30 seconds so a busy pane does not resend the
-list on every write. A server older than 5 sends neither, and no pane is offered the rail. Servers from before
-version 1 send no `hello` and do not know `shutdown`; the footer says to restart them by hand.
+list on every write. A server older than 5 sends neither, and no pane is offered the rail. Version 7 added
+`view`; `cockpit view` takes two seconds without an answer to mean the server is older and says so. Servers
+from before version 1 send no `hello` and do not know `shutdown`; the footer says to restart them by hand.
 
 ## Flow control
 

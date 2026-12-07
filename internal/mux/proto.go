@@ -15,11 +15,12 @@ import (
 // server older than itself, which ignores requests it does not know. Servers from before version 1
 // announce nothing. Version 2: titles no longer leak onto the screen (see oscFilter). Version 3: history. Version 4: wheel.
 // Version 5: a pane's foreground command and last activity. Version 6: ssh panes, and the arguments a pane was started with.
-const ProtocolVersion = 6
+// Version 7: view.
+const ProtocolVersion = 7
 
 // Operations. Dashboards send attach, spawn, input, paste, resize, close and shutdown; the server sends
-// hello, panes, screen, spawned and error. Anyone may send select, which the server passes on to every
-// dashboard.
+// hello, panes, screen, spawned and error. Anyone may send select or view, which the server passes on to
+// every dashboard.
 const (
 	OpAttach = "attach" // subscribe to updates; the server answers with panes and every screen
 	OpSpawn  = "spawn"  // start Agent in Cwd with Args and extra Env, sized Cols×Rows
@@ -28,6 +29,9 @@ const (
 	OpResize = "resize" // resize pane ID to Cols×Rows
 	OpClose  = "close"  // stop pane ID's program and drop the pane
 	OpSelect = "select" // show session ID: passed on to every attached dashboard
+	// OpView asks every attached dashboard to show the files in Args, absolute paths, in its file viewer.
+	// The server answers the sender with viewed, or with an error when no dashboard is attached.
+	OpView = "view"
 	// OpHistory asks for pane ID's screen as it was Rows lines further up, out of its scrollback; the
 	// server answers with a history message holding that Screen.
 	OpHistory = "history"
@@ -44,6 +48,7 @@ const (
 	OpScreen  = "screen"  // one pane's visible screen, sent whenever it changes
 	OpSpawned = "spawned" // reply to spawn: the new pane's ID
 	OpError   = "error"   // reply to a request that failed
+	OpViewed  = "viewed"  // reply to view: at least one dashboard was told
 )
 
 // PaneInfo describes one pane.
@@ -89,8 +94,8 @@ type Msg struct {
 	ID      string     `json:"id,omitempty"`
 	Agent   string     `json:"agent,omitempty"`
 	Cwd     string     `json:"cwd,omitempty"`
-	Args    []string   `json:"args,omitempty"`
-	Env     []string   `json:"env,omitempty"` // KEY=value pairs added to the agent's environment
+	Args    []string   `json:"args,omitempty"` // what to start the agent with; in a view, the files to show
+	Env     []string   `json:"env,omitempty"`  // KEY=value pairs added to the agent's environment
 	Cols    int        `json:"cols,omitempty"`
 	Rows    int        `json:"rows,omitempty"`
 	Data    []byte     `json:"data,omitempty"`

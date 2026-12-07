@@ -211,6 +211,18 @@ func (s *Server) handle(conn net.Conn) {
 				d.send(m)
 			}
 			s.mu.Unlock()
+		case OpView:
+			s.mu.Lock()
+			n := len(s.clients)
+			for d := range s.clients {
+				d.send(m)
+			}
+			s.mu.Unlock()
+			if n == 0 {
+				c.send(Msg{Op: OpError, Err: ErrNoDashboard.Error()})
+				continue
+			}
+			c.send(Msg{Op: OpViewed})
 		}
 	}
 }

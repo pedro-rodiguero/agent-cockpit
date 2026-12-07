@@ -609,14 +609,53 @@ func TestTypingIntoZoomedPane(t *testing.T) {
 	if !a.zoom || string(fs.ops(mux.OpInput)[len(fs.ops(mux.OpInput))-1].Data) != "z" {
 		t.Fatal("a z typed into the agent should reach it")
 	}
+	press(a, "ab")
 	a.onKeys([]key{{code: keyEsc, raw: []byte{escByte}}})
 	if a.zoom || a.mode != navMode {
 		t.Fatalf("esc: zoom %v mode %v", a.zoom, a.mode)
 	}
-	for _, m := range fs.ops(mux.OpInput) {
-		if strings.Contains(string(m.Data), "\x1b") {
-			t.Fatal("esc reached the agent")
+	in = fs.ops(mux.OpInput)
+	if n := len(in); string(in[n-2].Data) != "ab" || string(in[n-1].Data) != "\x1b" {
+		t.Fatalf("the agent got %q then %q, want what was typed and then the esc that stops it", in[n-2].Data, in[n-1].Data)
+	}
+}
+
+func TestEscStopsTheAgentOfAZoomedPaneNotYetTypedInto(t *testing.T) {
+	a, fs := appWithPane()
+	press(a, "z")
+	a.onKeys([]key{{code: keyEsc, raw: []byte{escByte}}})
+	in := fs.ops(mux.OpInput)
+	if a.zoom || len(in) != 1 || in[0].ID != "p1" || string(in[0].Data) != "\x1b" {
+		t.Fatalf("zoom %v, the agent got %+v, want one esc", a.zoom, in)
+	}
+}
+
+func TestLeavingAZoomWithoutEscDoesNotStopTheAgent(t *testing.T) {
+	for _, leave := range []string{"\x11", "\x1a"} { // ctrl-q leaves the pane, ctrl-z only the zoom
+		a, fs := appWithPane()
+		press(a, "z", "hi", leave)
+		if a.zoom {
+			t.Fatalf("%q did not leave the zoom", leave)
 		}
+		for _, m := range fs.ops(mux.OpInput) {
+			if strings.Contains(string(m.Data), "\x1b") {
+				t.Fatalf("%q sent an esc to the agent: %q", leave, m.Data)
+			}
+		}
+	}
+	a, fs := appWithPane()
+	press(a, "z", "z")
+	if a.zoom || len(fs.ops(mux.OpInput)) != 0 {
+		t.Fatalf("z out of a zoom: zoom %v, the agent got %+v", a.zoom, fs.ops(mux.OpInput))
+	}
+}
+
+func TestEscOutOfAZoomWithNoPaneSendsNothing(t *testing.T) {
+	a, fs := appWithPane()
+	press(a, "l", "z") // a session in a terminal tab: there is no pane to send a key to
+	a.onKeys([]key{{code: keyEsc, raw: []byte{escByte}}})
+	if a.zoom || len(fs.ops(mux.OpInput)) != 0 {
+		t.Fatalf("zoom %v, sent %+v", a.zoom, fs.ops(mux.OpInput))
 	}
 }
 

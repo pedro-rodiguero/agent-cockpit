@@ -16,8 +16,8 @@ import (
 
 // leaveLetter with ctrl takes the keyboard back from a pane (ctrl-q), zoomLetter with ctrl zooms in or
 // out of the pane being typed into (ctrl-z), and newLetter with ctrl leaves it to start another pane
-// (ctrl-n). Every other key goes to the agent, except Esc in a zoomed pane, which goes back to all the
-// panes.
+// (ctrl-n). Every other key goes to the agent. Esc in a zoomed pane goes to the agent too, which stops
+// what it is doing, and then back to all the panes.
 const (
 	leaveLetter = "q"
 	zoomLetter  = "z"
@@ -184,6 +184,9 @@ func (a *App) insertKey(k key) {
 		a.mode, a.zoom = navMode, false
 		a.promptNewPane()
 	case k.code == keyEsc && a.zoom:
+		// Esc is how an agent is told to stop: leaving the zoom without passing it on left the agent
+		// running, with no key in the zoom to stop it. ctrl-q leaves without stopping.
+		a.typed = append(a.typed, escByte)
 		a.flushTyped()
 		a.mode, a.zoom = navMode, false
 	case k.code == keyPaste:
@@ -340,7 +343,8 @@ func (a *App) navKey(k key) {
 }
 
 // typesIntoZoomedPane reports whether k starts typing into the zoomed pane: in a zoom on a live pane
-// every character and paste goes to the agent, except z, which leaves the zoom like Esc does.
+// every character and paste goes to the agent, except z, which leaves the zoom without stopping the agent
+// as Esc does.
 func (a *App) typesIntoZoomedPane(k key) bool {
 	if !a.zoom || a.view != gridView || k.isRune("z") || (k.code != keyRune && k.code != keyPaste) {
 		return false
@@ -349,9 +353,14 @@ func (a *App) typesIntoZoomedPane(k key) bool {
 	return ok && t.livePane() && a.mc != nil
 }
 
-// escape leaves zoom, or dismisses an alert.
+// escape leaves zoom, or dismisses an alert. A zoomed pane takes what is typed, Esc included: its agent
+// gets the key and stops what it is doing, the same as when the pane is already being typed into.
 func (a *App) escape() {
 	if a.zoom {
+		if t, ok := a.typingTarget(); ok {
+			delete(a.scrollBack, t.pane.ID)
+			a.send(mux.Msg{Op: mux.OpInput, ID: t.pane.ID, Data: []byte{escByte}})
+		}
 		a.zoom = false
 		return
 	}

@@ -148,7 +148,7 @@ cockpit suggest     # send a suggestion (as a GitHub issue, opened in the browse
 | `←↑↓→` `hjkl` | move; right from the last column enters the rail · `tab` next · `1`–`9` card on this page · `[` `]` page · `g` `G` first and last |
 | `⏎` `i` | type into a pane · continue a tab's session here (asks first) · reopen an ended pane · open an inbox item |
 | `o` | go to the session's terminal tab · `p` moves a Claude Code or Codex session from its tab into a pane (asks first) |
-| `ctrl-q` | leave a pane, and its zoom (every other key goes to the agent) · `ctrl-z` zooms in or out of it · `ctrl-n` starts another pane |
+| `ctrl-q` | leave a pane, and its zoom, with the agent still working (every other key goes to the agent) · `ctrl-z` zooms in or out of it · `ctrl-n` starts another pane |
 | `n` | new pane: `←→` picks the agent (one entry per Claude profile); the folder starts one level above the last pane's folder, never up to your home folder (at `~/Desktop/` the first time) and completes as you type, like a shell: matching folders are listed, `tab` fills in what they share and then cycles through them (`shift-tab` back, `esc` returns to what you typed). With `ssh` picked, the field takes a host instead and lists every host in `~/.ssh/config` (and the files it includes) and `known_hosts`; it also takes a whole command line such as `-p 2222 me@host`, and `⏎` on the pane once the connection ends connects again |
 | `r` | send a message to a Claude Code session; `alt-⏎`, or `\` then `⏎`, starts a new line, and pasted text keeps its lines |
 | `m` | read the selected Claude Code session's plan (`<config>/plans/<slug>.md`), rendered and updated live as the agent rewrites it (a session in plan mode opens it before the plan is written, and it fills in as Claude writes it; while you type into a pane, the footer says when its plan changed, `ctrl-q` then `m` reads it): `j k` scroll, `space b` page, `[ ]` previous/next section, `g G` top/end, `r` sends feedback on the plan to the session, `esc` closes |
@@ -157,7 +157,7 @@ cockpit suggest     # send a suggestion (as a GitHub issue, opened in the browse
 | `-` | lay the selected card and the ones sharing its split one above the other instead of side by side, or back |
 | `b` | hide the rail, giving its room to the cards, or show it again; the header says how many items it holds while hidden, and the choice is kept |
 | `s` | set the selected pane or session aside in the rail, or bring it back from there; a session started elsewhere (a terminal tab, Claude Desktop) comes back by itself when it gets a new prompt |
-| `z` | zoom the selected card · typing goes to a zoomed pane · `z` or `esc` back to all panes |
+| `z` | zoom the selected card · typing goes to a zoomed pane · `esc` goes to the agent as well, which stops what it is doing, and then back to all panes · `z` (`ctrl-q` or `ctrl-z` once you have typed) goes back and leaves the agent working |
 | `x` | close a pane (stops its agent), or hide a session started elsewhere: it keeps running there and shows again when it gets a new prompt · on an inbox item, `x` or `s` puts it away until it changes · questions take `y`/`⏎` or `n`/`esc` |
 | `X` | clean up for a new day: close every pane, or with `o` only the ones at rest · takes `y`, not `⏎` |
 | click | select a card; on a running pane, start typing into it · double click copies the word or URL under the pointer, triple click the line |

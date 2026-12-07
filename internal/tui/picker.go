@@ -17,6 +17,7 @@ type picker struct {
 	root      string
 	files     []pickFile
 	truncated bool // the folder has more files than were listed
+	given     bool // the files were handed over (cockpit view): they keep their order until searched
 	query     []rune
 	matches   []pickMatch
 	sel       int
@@ -48,8 +49,12 @@ var pickSkip = map[string]bool{
 	".gradle": true, ".pytest_cache": true, ".mypy_cache": true, ".turbo": true,
 }
 
-// openPicker lists the files of the selected session's folder, or of the folder cockpit runs in.
+// openPicker lists the files of the selected session's folder, or of the folder cockpit runs in. Files
+// that cockpit view offered while the person was typing come first: f opens those instead.
 func (a *App) openPicker() {
+	if a.takeOffer() {
+		return
+	}
 	root := ""
 	if t, ok := a.selected(); ok {
 		switch {
@@ -121,6 +126,9 @@ func (p *picker) filter() {
 	case q == "":
 		for i := range p.files {
 			p.matches = append(p.matches, pickMatch{i: i})
+		}
+		if p.given {
+			break
 		}
 		sort.SliceStable(p.matches, func(x, y int) bool {
 			fx, fy := p.files[p.matches[x].i], p.files[p.matches[y].i]
@@ -253,6 +261,10 @@ func (a *App) pickerOpen() {
 		}
 	case len(p.matches) > 0:
 		path = filepath.Join(p.root, filepath.FromSlash(p.files[p.matches[p.sel].i].rel))
+		if isDir(path) { // a folder among the files handed over
+			a.picker = newPicker(path)
+			return
+		}
 	default:
 		a.say("no file matches " + q)
 		return

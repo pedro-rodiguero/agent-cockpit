@@ -70,6 +70,7 @@ const (
 	evFlash                         // msg: a message for the footer
 	evAlert                         // msg: a message the person must not miss
 	evSelect                        // msg: a session ID to select (cockpit select)
+	evView                          // paths: files to show in the viewer (cockpit view)
 	evMuxLost                       // mc: a connection to the pane server ended
 	evMuxReplaced                   // an old pane server has exited; connect to a new one
 	evResize                        // the window changed size
@@ -83,6 +84,7 @@ type event struct {
 	snap  model.Snapshot
 	chats map[string]chat.Conversation
 	msg   string
+	paths []string
 	mc    paneServer    // evMuxLost: the connection that ended
 	look  appearance    // evSnapshot: the appearance the settings ask for
 	quiet time.Duration // evSnapshot: how long a session idles before it moves to the rail
@@ -165,6 +167,7 @@ type App struct {
 	collectNow    chan struct{}            // a send starts a collection pass without waiting for the interval
 	paneSessions  map[string]model.Session // pane ID → the session last seen running in it, to reopen it
 	pendingSelect string                   // a session to select once it shows up (cockpit select)
+	offered       offer                    // files cockpit view asked for while the person was typing
 	syncErr       string                   // why the to-do list's last sync failed; empty when it worked
 	replacing     bool                     // an old pane server was asked to exit
 	saidOld       bool                     // the footer said the pane server is old
@@ -372,6 +375,8 @@ func (a *App) connectMux() {
 			a.post(event{kind: evPaneError, msg: m.Err})
 		case mux.OpSelect:
 			a.post(event{kind: evSelect, msg: m.ID})
+		case mux.OpView:
+			a.post(event{kind: evView, paths: m.Args})
 		default:
 			if a.muxPending.CompareAndSwap(false, true) {
 				a.post(event{kind: evPanes})
@@ -533,6 +538,8 @@ func (a *App) handle(ev event) {
 	case evSelect:
 		a.pendingSelect = ev.msg
 		a.selectPending()
+	case evView:
+		a.onView(ev.paths)
 	case evFlash:
 		a.say(ev.msg)
 	case evAlert:

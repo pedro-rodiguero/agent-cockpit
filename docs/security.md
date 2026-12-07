@@ -38,6 +38,12 @@ The pane server's socket accepts "run this command", so reaching it means runnin
   colors only files up to 512 KB, so a large or hostile file cannot stall the dashboard in a lexer's
   regular expressions; agent output never reaches the outer terminal
   as sequences, only as the cells the emulator drew.
+- **Files handed over.** `cockpit view` lets any program of the same user (an agent in a pane, a script)
+  ask the dashboards to show files. The dashboard takes only absolute paths without control characters,
+  fifty at most, and shows them through the same viewer, which reads and never runs a file. It does not
+  take the keyboard from a pane being typed into: the footer names the file and `f` opens it. The
+  request cannot reach another user's dashboard, as it travels over the server's socket
+  (`internal/tui/offer_test.go`).
 - **What a pane can do.** Agents start through the user's login shell with `exec`, so no shell is left
   under them when they exit; a pane has exactly the rights of the user who runs cockpit.
 

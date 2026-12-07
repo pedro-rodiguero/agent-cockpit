@@ -39,6 +39,44 @@ func (c *Client) ServerVersion() (int, bool) {
 // ErrNotRunning is returned by Connect when no server is listening.
 var ErrNotRunning = errors.New("pane server is not running")
 
+// ErrNoDashboard is the server's answer to a view when no dashboard is attached to show the files.
+var ErrNoDashboard = errors.New("no dashboard is open")
+
+// ErrOldServer is returned when the server leaves a request unanswered: one older than this cockpit
+// ignores the requests it does not know.
+var ErrOldServer = errors.New("the pane server is an older version and does not know this request; it restarts on its own when its last pane closes")
+
+// viewWait is how long View waits for the server's answer, which a server on the same machine sends
+// at once.
+const viewWait = 2 * time.Second
+
+// View asks every open dashboard to show the files at paths, which must be absolute. It reads the
+// server's answer itself, so it is for a client that is not running Run.
+func (c *Client) View(paths []string) error {
+	if err := c.Send(Msg{Op: OpView, Args: paths}); err != nil {
+		return err
+	}
+	_ = c.conn.SetReadDeadline(time.Now().Add(viewWait))
+	sc := bufio.NewScanner(c.conn)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		var m Msg
+		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			continue
+		}
+		switch m.Op {
+		case OpViewed:
+			return nil
+		case OpError:
+			if m.Err == ErrNoDashboard.Error() {
+				return ErrNoDashboard
+			}
+			return errors.New(m.Err)
+		}
+	}
+	return ErrOldServer
+}
+
 // Connect attaches to a running server without starting one.
 func Connect() (*Client, error) {
 	sock := SocketPath()

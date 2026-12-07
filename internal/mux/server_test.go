@@ -1,7 +1,9 @@
 package mux
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
 	"net"
 	"runtime"
 	"strings"
@@ -109,6 +111,61 @@ func TestSelectReachesAttachedDashboards(t *testing.T) {
 	}
 	cli.Close()
 	dash.Close()
+}
+
+func TestViewReachesAttachedDashboardsAndAnswersTheSender(t *testing.T) {
+	s := newServer()
+	dash, dashEnd := net.Pipe()
+	go s.handle(dashEnd)
+	in := json.NewDecoder(dash)
+	go func() { _ = json.NewEncoder(dash).Encode(Msg{Op: OpAttach}) }()
+	var m Msg
+	for m.Op != OpPanes {
+		if err := in.Decode(&m); err != nil {
+			t.Fatalf("attach: %v", err)
+		}
+	}
+
+	conn, cliEnd := net.Pipe()
+	go s.handle(cliEnd)
+	cli := newClient(conn)
+	answer := make(chan error, 1)
+	go func() { answer <- cli.View([]string{"/tmp/plan.md", "/tmp/adr.md"}) }()
+
+	_ = dash.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := in.Decode(&m); err != nil || m.Op != OpView || len(m.Args) != 2 || m.Args[1] != "/tmp/adr.md" {
+		t.Fatalf("dashboard got %+v %v, want the view with both files", m, err)
+	}
+	if err := <-answer; err != nil {
+		t.Fatalf("sender got %v, want the view acknowledged", err)
+	}
+	cli.Close()
+	dash.Close()
+}
+
+func TestViewWithNoDashboardSaysSo(t *testing.T) {
+	s := newServer()
+	conn, end := net.Pipe()
+	go s.handle(end)
+	cli := newClient(conn)
+	defer cli.Close()
+	if err := cli.View([]string{"/tmp/plan.md"}); !errors.Is(err, ErrNoDashboard) {
+		t.Fatalf("got %v, want ErrNoDashboard", err)
+	}
+}
+
+// A server from before view reads the request and answers nothing.
+func TestViewToAnOldServerReportsIt(t *testing.T) {
+	conn, end := net.Pipe()
+	go func() {
+		_, _ = bufio.NewReader(end).ReadString('\n')
+		end.Close()
+	}()
+	cli := newClient(conn)
+	defer cli.Close()
+	if err := cli.View([]string{"/tmp/plan.md"}); !errors.Is(err, ErrOldServer) {
+		t.Fatalf("got %v, want ErrOldServer", err)
+	}
 }
 
 func TestShutdownWaitsForRunningPanes(t *testing.T) {

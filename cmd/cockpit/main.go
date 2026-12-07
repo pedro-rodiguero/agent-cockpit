@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -34,6 +35,7 @@ Usage:
   cockpit open <id|tty>    bring a session's terminal tab to the front, or open an item's link
   cockpit config           print the settings in effect, what was detected, and the settings file's path
   cockpit select <id>      select a session in the dashboards that are open
+  cockpit view <file>...   show files in the open dashboards' viewer: Markdown rendered, code colored
   cockpit todo             the to-do list: list, add, done, reopen (cockpit todo help)
   cockpit update [-check]  install the latest release in place of this cockpit, or only say if there is one
   cockpit suggest [text]   send a suggestion: opens it as a GitHub issue in the browser
@@ -80,6 +82,8 @@ func main() {
 		err = runConfig()
 	case "select":
 		err = runSelect(args)
+	case "view":
+		err = runView(args)
 	case "todo":
 		err = runTodo(args)
 	case "update":
@@ -257,4 +261,43 @@ func runSelect(args []string) error {
 	}
 	defer mc.Close()
 	return mc.Send(mux.Msg{Op: mux.OpSelect, ID: args[0]})
+}
+
+// runView asks every open dashboard to show files in its viewer, so an agent can hand the person what
+// it wrote instead of a path to copy. It fails when nothing can show them (no dashboard open, or a pane
+// server from before view), which tells the caller to fall back to something else.
+func runView(args []string) error {
+	paths, err := viewPaths(args)
+	if err != nil {
+		return err
+	}
+	mc, err := mux.Connect()
+	if errors.Is(err, mux.ErrNotRunning) {
+		return mux.ErrNoDashboard
+	}
+	if err != nil {
+		return err
+	}
+	defer mc.Close()
+	return mc.View(paths)
+}
+
+// viewPaths makes the arguments of cockpit view absolute, since a dashboard runs in another folder, and
+// refuses one that does not exist: a mistyped path would open an empty viewer.
+func viewPaths(args []string) ([]string, error) {
+	if len(args) == 0 {
+		return nil, errors.New("usage: cockpit view <file> [<file> ...]")
+	}
+	paths := make([]string, 0, len(args))
+	for _, arg := range args {
+		abs, err := filepath.Abs(arg)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := os.Stat(abs); err != nil {
+			return nil, fmt.Errorf("%s: no such file or folder", arg)
+		}
+		paths = append(paths, abs)
+	}
+	return paths, nil
 }

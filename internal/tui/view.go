@@ -366,7 +366,7 @@ func (a *App) footer(w, y int) (string, cursor) {
 	case a.mode == insertMode:
 		foot += paint(cGoldHi, cBg, "typing into the agent   ") + key("ctrl-q", "back to cockpit") + key("ctrl-n", "new pane")
 		if a.zoom {
-			foot += key("esc", "all panes")
+			foot += key("esc", "stop the agent · all panes")
 		} else {
 			foot += key("ctrl-z", "zoom")
 		}

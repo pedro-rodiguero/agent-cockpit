@@ -620,6 +620,17 @@ func TestTypingIntoZoomedPane(t *testing.T) {
 	}
 }
 
+func TestEveryKeyReachesAZoomedPaneNotYetTypedInto(t *testing.T) {
+	for _, k := range []string{"\x1b[1;2B", "\x1b[1;2A", "\x1b[A", "\x1b[B", "\r", "\t", "\x1b[Z", "\x03"} {
+		a, fs := appWithPane()
+		press(a, "z", k)
+		in := fs.ops(mux.OpInput)
+		if !a.zoom || a.mode != insertMode || len(in) != 1 || string(in[0].Data) != k {
+			t.Fatalf("%q: zoom %v mode %v, the agent got %+v", k, a.zoom, a.mode, in)
+		}
+	}
+}
+
 func TestEscStopsTheAgentOfAZoomedPaneNotYetTypedInto(t *testing.T) {
 	a, fs := appWithPane()
 	press(a, "z")

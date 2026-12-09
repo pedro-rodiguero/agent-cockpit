@@ -343,10 +343,11 @@ func (a *App) navKey(k key) {
 }
 
 // typesIntoZoomedPane reports whether k starts typing into the zoomed pane: in a zoom on a live pane
-// every character and paste goes to the agent, except z, which leaves the zoom without stopping the agent
-// as Esc does.
+// every key goes to the agent, arrows, Enter and Tab included, since agents ask their questions with
+// menus driven by them. Two stay with the cockpit: z leaves the zoom with the agent still working, and
+// Esc stops the agent and leaves.
 func (a *App) typesIntoZoomedPane(k key) bool {
-	if !a.zoom || a.view != gridView || k.isRune("z") || (k.code != keyRune && k.code != keyPaste) {
+	if !a.zoom || a.view != gridView || k.isRune("z") || k.code == keyEsc {
 		return false
 	}
 	t, ok := a.selected()

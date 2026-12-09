@@ -158,7 +158,7 @@ cockpit suggest     # send a suggestion (as a GitHub issue, opened in the browse
 | `-` | lay the selected card and the ones sharing its split one above the other instead of side by side, or back |
 | `b` | hide the rail, giving its room to the cards, or show it again; the header says how many items it holds while hidden, and the choice is kept |
 | `s` | set the selected pane or session aside in the rail, or bring it back from there; a session started elsewhere (a terminal tab, Claude Desktop) comes back by itself when it gets a new prompt |
-| `z` | zoom the selected card · typing goes to a zoomed pane · `esc` goes to the agent as well, which stops what it is doing, and then back to all panes · `z` (`ctrl-q` or `ctrl-z` once you have typed) goes back and leaves the agent working |
+| `z` | zoom the selected card · every key goes to a zoomed pane, arrows, `⏎` and `tab` included, so its agent's menus and questions answer to them · `esc` goes to the agent as well, which stops what it is doing, and then back to all panes · `z` (`ctrl-q` or `ctrl-z` once you have typed) goes back and leaves the agent working |
 | `x` | close a pane (stops its agent), or hide a session started elsewhere: it keeps running there and shows again when it gets a new prompt · on an inbox item, `x` or `s` puts it away until it changes · questions take `y`/`⏎` or `n`/`esc` |
 | `X` | clean up for a new day: close every pane, or with `o` only the ones at rest · takes `y`, not `⏎` |
 | click | select a card; on a running pane, start typing into it · double click copies the word or URL under the pointer, triple click the line |

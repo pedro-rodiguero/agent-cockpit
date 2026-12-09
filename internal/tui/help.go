@@ -40,7 +40,7 @@ var helpKeys = [][]keyHint{
 		{"e", "edit the selected task"},
 	},
 	{
-		{"z", "zoom the selected card · typing goes to a zoomed pane · esc stops its agent and leaves, z only leaves"},
+		{"z", "zoom the selected card · every key goes to a zoomed pane, arrows too · esc stops its agent and leaves, z only leaves"},
 		{"!", "next card that needs you · a shows only those"},
 		{"v", "grid or list"},
 		{"t", "tab titles on or off"},

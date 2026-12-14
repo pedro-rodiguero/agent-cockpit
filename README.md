@@ -59,7 +59,8 @@ own, shows each one as a card with its live conversation, and keeps what needs y
 - **Keeps your to-do list next to the sessions.** The top of the rail is a to-do list: `+` adds a task
   in one line (`call the venue @tomorrow #personal`), space completes it, `⏎` edits it. Tasks from other
   tools (an issue tracker, a team board) can join it through an external source, each in its own
-  section.
+  section, and space closes them there too when the source allows it. The selected task opens to its
+  full text.
 - **Labels your tabs.** Each terminal tab's title shows its session's state and name (`t` toggles it).
 - **A Mac app (optional).** Agent Cockpit.app runs the dashboard in a window of its own, with its own
   Dock icon, and stays in the menu bar when the window is closed: `◆ ▲1 ●3`, a list of sessions, and a

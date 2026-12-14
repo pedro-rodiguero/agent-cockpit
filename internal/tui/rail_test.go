@@ -64,3 +64,46 @@ func TestRailListsTasksBySection(t *testing.T) {
 		}
 	}
 }
+
+func selectSession(t *testing.T, a *App, id string) {
+	t.Helper()
+	for _, tl := range a.tiles {
+		if tl.sess != nil && tl.sess.ID == id {
+			a.sel = tl.key
+			return
+		}
+	}
+	t.Fatalf("no tile for %s", id)
+}
+
+func TestSelectedRailEntryShowsTheWholeTask(t *testing.T) {
+	a := newTestApp(gridView, 200, 40)
+	long := "E-mail ao Claudio: contas inativas implementadas conforme as respostas dele; só dizer que está na homologação depois de o Henos confirmar o deploy"
+	a.snap.Sessions = []model.Session{
+		{ID: "busy", Agent: "claude", Name: "api", State: model.Busy, Since: time.Now()},
+		{ID: "t1", Agent: "todo", Name: long, State: model.Todo, Group: "Loqed", Detail: "TK5LQU-13 · A fazer · prioridade alta"},
+		{ID: "t2", Agent: "todo", Name: long, State: model.Todo, Group: "Loqed"},
+	}
+	a.rebuild()
+	a.relayout()
+	selectSession(t, a, "t1")
+	rail := ansi.Strip(strings.Join(a.railBody(a.lay.rail, time.Now()), "\n"))
+	joined := strings.Join(strings.Fields(strings.ReplaceAll(rail, "▌", " ")), " ")
+	if !strings.Contains(joined, "confirmar o deploy") || !strings.Contains(joined, "TK5LQU-13 · A fazer · prioridade alta") {
+		t.Fatalf("the selected task is cut:\n%s", rail)
+	}
+	if n := strings.Count(rail, "confirmar o deploy"); n != 1 {
+		t.Errorf("the unselected task should stay on its two rows, cut; found the end %d times:\n%s", n, rail)
+	}
+}
+
+func TestOpenRowsKeepsARowForTheDetail(t *testing.T) {
+	names := []string{"a", "b", "c", "d", "e"}
+	n, d := openRows(names, []string{"x", "y"}, 4)
+	if len(n) != 3 || n[2] != "c…" || len(d) != 1 || d[0] != "x…" {
+		t.Fatalf("openRows = %v, %v", n, d)
+	}
+	if n, d := openRows(names, nil, 4); len(n) != 4 || n[3] != "d…" || d != nil {
+		t.Fatalf("without a detail the name takes every row: %v, %v", n, d)
+	}
+}

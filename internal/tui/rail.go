@@ -21,8 +21,10 @@ import (
 //	│ ○ Migrate to Postgres 17        19h
 //	│   ~/src/db · s002
 const (
-	railEdge      = "│"
-	railEntryRows = 2
+	railEdge = "│"
+	// railOpenRows caps how many rows the selected entry's name and detail may take: enough to read a
+	// long task, not so many that one entry pushes the rest of the rail out of view.
+	railOpenRows = 12
 )
 
 var railSections = map[place]string{inTodo: "TO DO", inInbox: "INBOX", inEnded: "ENDED", inParked: "PARKED"}
@@ -66,10 +68,11 @@ func (a *App) railBody(r rect, now time.Time) []string {
 			add(line(paint(cFaint, cPanel, label+strings.Repeat(" ", max(1, r.w-1-width(label)-width(count)))+count), cPanel))
 		}
 		idx := a.lay.mainN + i
+		entry := railEntry(t, r.w-1, idx == sel, now)
 		if idx == sel {
-			selSpan = span{len(rows), len(rows) + railEntryRows}
+			selSpan = span{len(rows), len(rows) + len(entry)}
 		}
-		for _, row := range railEntry(t, r.w-1, idx == sel, now) {
+		for _, row := range entry {
 			add(paint(cLine, cBg, railEdge) + row)
 		}
 	}
@@ -87,8 +90,9 @@ func (a *App) railBody(r rect, now time.Time) []string {
 	return out
 }
 
-// railEntry is a tile's two rows in the rail, w cells wide: state, name and age; then where it runs,
-// or what an item is about.
+// railEntry is a tile's rows in the rail, w cells wide: state, name and age; then where it runs, or
+// what an item is about. An entry takes two rows, cut to fit; the selected one is opened so its whole
+// name and detail can be read, wrapped over up to railOpenRows rows.
 func railEntry(t tile, w int, selected bool, now time.Time) []string {
 	bg, mark, nameFg := cPanel, " ", cSoft
 	st := t.state()
@@ -136,9 +140,44 @@ func railEntry(t tile, w int, selected bool, now time.Time) []string {
 	}
 	right := " " + age + " "
 	nameW := max(1, w-3-width(right))
-	first := paint(cGold, bg, mark) + paint(glyphFg, bg, glyph+" ") + paint(nameFg, bg, fit(t.name(), nameW)) + paint(ageFg, bg, right)
-	second := paint(cFaint, bg, "   "+fit(detail, max(1, w-4)))
-	return []string{pad(first, w, bg), pad(second, w, bg)}
+	detailW := max(1, w-4)
+	if !selected {
+		first := paint(cGold, bg, mark) + paint(glyphFg, bg, glyph+" ") + paint(nameFg, bg, fit(t.name(), nameW)) + paint(ageFg, bg, right)
+		second := paint(cFaint, bg, "   "+fit(detail, detailW))
+		return []string{pad(first, w, bg), pad(second, w, bg)}
+	}
+	names := wrap(t.name(), nameW)
+	if len(names) == 0 {
+		names = []string{""}
+	}
+	details := wrap(detail, detailW)
+	names, details = openRows(names, details, railOpenRows)
+	out := []string{pad(paint(cGold, bg, mark)+paint(glyphFg, bg, glyph+" ")+paint(nameFg, bg, fit(names[0], nameW))+paint(ageFg, bg, right), w, bg)}
+	for _, n := range names[1:] {
+		out = append(out, pad(paint(cGold, bg, mark)+"  "+paint(nameFg, bg, fit(n, w-3)), w, bg))
+	}
+	for _, d := range details {
+		out = append(out, pad(paint(cGold, bg, mark)+paint(cSoft, bg, "  "+fit(d, detailW+1)), w, bg))
+	}
+	return out
+}
+
+// openRows shares rows between an opened entry's name and detail, giving a detail, when there is one,
+// at least one row and marking with "…" whatever does not fit.
+func openRows(names, details []string, rows int) ([]string, []string) {
+	cut := func(lines []string, n int) []string {
+		if len(lines) <= n {
+			return lines
+		}
+		lines = append([]string(nil), lines[:n]...)
+		lines[n-1] = strings.TrimRight(lines[n-1], " ") + "…"
+		return lines
+	}
+	if len(details) == 0 {
+		return cut(names, rows), nil
+	}
+	nameRows := min(len(names), rows-1)
+	return cut(names, nameRows), cut(details, max(1, rows-nameRows))
 }
 
 // due says when a task is due relative to today ("today", "tomorrow", "in 3d", "2d late"), in a color

@@ -75,6 +75,7 @@ const (
 	evMuxReplaced                   // an old pane server has exited; connect to a new one
 	evResize                        // the window changed size
 	evQuit                          // a termination signal arrived
+	evCall                          // fn: work a goroutine hands back to the event loop
 )
 
 type event struct {
@@ -89,6 +90,7 @@ type event struct {
 	look  appearance    // evSnapshot: the appearance the settings ask for
 	quiet time.Duration // evSnapshot: how long a session idles before it moves to the rail
 	sync  string        // evSnapshot: why the to-do list's last sync failed, if it did
+	fn    func()        // evCall: runs on the event loop, where the App may be changed
 }
 
 // paneServer is the part of mux.Client the dashboard uses; tests substitute a fake.
@@ -157,6 +159,7 @@ type App struct {
 	scrollBack    map[string]int           // pane ID → lines the pane is scrolled up into its history; absent when live
 	tasks         *todo.Store              // cockpit's own to-do list
 	lastDone      string                   // the task u reopens
+	lastDoneAt    *sourceTask              // the external task u reopens, when it was completed last
 	lastDirFile   string                   // holds the directory the last new pane started in
 	park          *parking                 // SSH panes moved to the rail, and the answers that move them
 	parkSnooze    map[string]time.Time     // paneIdentity → when to ask about parking it again
@@ -550,6 +553,8 @@ func (a *App) handle(ev event) {
 		a.rebuild() // whether tasks have a rail to go to depends on the width
 	case evQuit:
 		a.quit = true
+	case evCall:
+		ev.fn()
 	}
 	a.relayout()
 }

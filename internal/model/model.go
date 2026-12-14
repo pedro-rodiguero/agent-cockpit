@@ -77,6 +77,9 @@ type Session struct {
 	// Group is the section a to-do task is listed under ("Work", "Personal"); Due is when it is due.
 	Group string    `json:"group,omitempty"`
 	Due   time.Time `json:"due,omitzero"`
+	// Actions are what an external source can do to its item when asked, such as "done" and
+	// "reopen" for a task; see docs/sources.md.
+	Actions []string `json:"actions,omitempty"`
 
 	// Agent-specific handles used to act on the session.
 	Profile     string `json:"profile,omitempty"`     // Claude config profile name, "" for the default
@@ -101,4 +104,14 @@ func (s Snapshot) Count(st State) int {
 		}
 	}
 	return n
+}
+
+// Can reports whether the session's source can perform action on it.
+func (s Session) Can(action string) bool {
+	for _, a := range s.Actions {
+		if a == action {
+			return true
+		}
+	}
+	return false
 }

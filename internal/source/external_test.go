@@ -191,3 +191,41 @@ func TestExternalIgnoresACacheFromTheFuture(t *testing.T) {
 		t.Fatalf("the source ran %d times, want 2", n)
 	}
 }
+
+func TestExternalActAndExpire(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the sources in this test are shell scripts")
+	}
+	path := filepath.Join(t.TempDir(), "cockpit-source-tracker")
+	executable(t, path, `case "$1 $2" in
+"done --check") [ "$3" = BLOCKED ] && { echo "DoD 3/5" >&2; exit 1; }; echo "close $3?";;
+"done "*) echo "$2 closed";;
+" ") echo run >> "$0.runs"; echo '[{"id":"A-1","state":"todo","actions":["done"]}]';;
+*) exit 2;;
+esac`)
+	e := &External{Path: path, Every: time.Hour, Keep: time.Hour, Cache: t.TempDir()}
+	got, err := e.Collect(testCtx(t), &Env{Now: time.Now()})
+	if err != nil || len(got) != 1 || !got[0].Can("done") || got[0].Can("reopen") || e.ItemID(got[0].ID) != "A-1" {
+		t.Fatalf("collect: %+v, %v", got, err)
+	}
+	if q, err := e.Act(testCtx(t), "done", "--check", "A-1"); err != nil || q != "close A-1?" {
+		t.Fatalf("check: %q, %v", q, err)
+	}
+	if _, err := e.Act(testCtx(t), "done", "--check", "BLOCKED"); err == nil || err.Error() != "DoD 3/5" {
+		t.Fatalf("a refused check: %v, want the source's reason", err)
+	}
+	if out, err := e.Act(testCtx(t), "done", "A-1"); err != nil || out != "A-1 closed" {
+		t.Fatalf("done: %q, %v", out, err)
+	}
+
+	// Inside Every the source would not run again; Expire makes the next pass ask it, in every process.
+	runs := runsOf(t, path)
+	e.Expire()
+	other := &External{Path: path, Every: time.Hour, Keep: time.Hour, Cache: e.Cache}
+	if _, err := other.Collect(testCtx(t), &Env{Now: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if n := runsOf(t, path) - runs; n != 1 {
+		t.Fatalf("after Expire the source ran %d times, want 1", n)
+	}
+}

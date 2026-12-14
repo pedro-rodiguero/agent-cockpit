@@ -211,3 +211,37 @@ func firstLine(s string) string {
 	}
 	return s
 }
+
+// Act asks the program to do something to one of its items: it runs `<program> <args...>`, as in
+// `done --check KEY` or `done KEY`. Success is exit 0, and the first line of standard output says what
+// happened, or for --check what to confirm; a failure is the first line of standard error.
+func (e *External) Act(ctx context.Context, args ...string) (string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, e.Path, args...)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = time.Second
+	if err := cmd.Run(); err != nil {
+		if msg := firstLine(stderr.String()); msg != "" {
+			return "", errors.New(msg)
+		}
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("%s did not answer in time", e.Name())
+		}
+		return "", err
+	}
+	return firstLine(stdout.String()), nil
+}
+
+// Expire makes the next Collect run the program, in this process and in the others sharing Cache,
+// so a change an action made shows at once instead of after Every.
+func (e *External) Expire() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.nextRun = time.Time{}
+	e.share()
+}
+
+// ItemID is the identifier the program gave an item, without the "<name>:" prefix cockpit adds.
+func (e *External) ItemID(sessionID string) string {
+	return strings.TrimPrefix(sessionID, e.Name()+":")
+}

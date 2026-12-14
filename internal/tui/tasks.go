@@ -9,7 +9,9 @@ import (
 )
 
 // Tasks in cockpit's own to-do list are edited from the rail: + adds, space completes, u undoes the
-// last completion, e edits and x deletes. Tasks from external sources are only listed; ⏎ opens them.
+// last completion, e edits and x deletes. Tasks from external sources are listed and ⏎ opens them;
+// space and u work on them too when their source declares the "done" and "reopen" actions, and then
+// the source decides whether the task may be closed (see docs/sources.md).
 
 // ownTask reports whether the tile is a task of cockpit's own to-do list.
 func (t tile) ownTask() bool { return t.isTask() && t.sess.Agent == source.TasksName }
@@ -62,6 +64,10 @@ func (a *App) saveTask(id, group, line string) {
 
 func (a *App) completeTask() {
 	t, ok := a.selected()
+	if ok && t.isTask() && !t.ownTask() && t.sess.Can("done") {
+		a.completeSourceTask(t)
+		return
+	}
 	if !ok || !t.ownTask() {
 		a.say(notOwnTask(t))
 		return
@@ -69,13 +75,17 @@ func (a *App) completeTask() {
 	id, name := t.taskID(), t.name()
 	err := a.tasks.Update(time.Now(), func(l *todo.List) { l.Complete(id, time.Now()) })
 	if err == nil {
-		a.lastDone = id
+		a.lastDone, a.lastDoneAt = id, nil
 		a.dropSession(t.sess.ID)
 	}
 	a.afterTaskChange(err, "done: "+name+" · u undoes")
 }
 
 func (a *App) undoComplete() {
+	if a.lastDoneAt != nil {
+		a.reopenSourceTask()
+		return
+	}
 	if a.lastDone == "" {
 		a.say("nothing to undo")
 		return

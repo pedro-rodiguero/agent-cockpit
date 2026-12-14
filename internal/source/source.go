@@ -120,3 +120,13 @@ func msTime(ms int64) time.Time {
 	}
 	return time.UnixMilli(ms)
 }
+
+// External returns the external source called name, or nil when there is none.
+func (c *Collector) External(name string) *External {
+	for _, s := range c.Sources {
+		if e, ok := s.(*External); ok && e.Name() == name {
+			return e
+		}
+	}
+	return nil
+}

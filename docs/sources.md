@@ -47,11 +47,35 @@ Every field is optional. The full list, with comments, is `model.Session` in
 | `quiet` | `false` | `true` keeps the menu bar app from notifying, for backends that already notify |
 | `group` | | for `todo`: the section of the rail the task is listed under, such as `Work` or `Personal` |
 | `due` | | for `todo`: RFC 3339 time the task is due; the rail says how soon, or how late |
+| `actions` | | what the source can do to the item when asked: `done`, `reopen` (see [Actions](#actions)) |
 
 Tasks (`state: "todo"`) are listed in the order the source prints them, in the rail on the right of the
 grid, one section per `group` in the order the groups first appear, after the tasks of cockpit's own
-list or before them, by source name. They never count as needing you and never notify, and they are
-read-only in cockpit: `⏎` opens their `url`.
+list or before them, by source name. They never count as needing you and never notify. `⏎` opens their
+`url`; they are read-only unless the source declares actions. The selected task opens in the rail to
+show its whole name and detail.
+
+### Actions
+
+A source that can change its items lists what it can do in `actions`. cockpit then runs the program
+with arguments, the item's `id` as the source printed it (without the `<name>:` prefix):
+
+| key | runs | when |
+|-----|------|------|
+| space | `<program> done --check <id>` | first, to ask whether the item may be closed |
+| `y`·`⏎` | `<program> done <id>` | after the person confirms |
+| `u` | `<program> reopen <id>` | undoes the last `done`, when `reopen` is declared |
+
+The rules are the source's, not cockpit's. `done --check` changes nothing: it exits 0 with the
+question to confirm on the first line of standard output (`complete BILL-12 in Jira? 2h logged`), or
+exits non-zero with the reason on the first line of standard error (`BILL-12: 3 of 5 checks open`),
+which the footer shows and nothing more happens. `done` and `reopen` print one line saying what they
+did, or fail the same way. Each call may take up to 30 seconds; the dashboard keeps working meanwhile.
+After a change cockpit runs the source again at once, so the program should not answer the next
+listing from a cache that still holds the closed item.
+
+A program written before actions existed ignores its arguments and prints its list, which is why
+cockpit only runs actions a source declares.
 
 ### Example
 

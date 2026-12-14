@@ -36,7 +36,7 @@ var helpKeys = [][]keyHint{
 	},
 	{
 		{"+", "new task: \"call the venue @tomorrow #personal\""},
-		{"space", "complete the selected task · u reopens it"},
+		{"space", "complete the selected task · u reopens it · a task from a source asks the source first"},
 		{"e", "edit the selected task"},
 	},
 	{

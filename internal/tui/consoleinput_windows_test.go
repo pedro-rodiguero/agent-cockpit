@@ -47,7 +47,7 @@ func TestCtrlZDoesNotEndConsoleInput(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "keys")
 	c, err := conpty.New(80, 24, 0)
 	if err != nil {
-		t.Skipf("no pseudo-console: %v", err)
+		t.Fatalf("no pseudo-console, which cockpit needs (Windows 10 1809 and later): %v", err)
 	}
 	defer c.Close()
 	go func() { _, _ = io.Copy(io.Discard, c) }()

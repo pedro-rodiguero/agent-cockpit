@@ -209,10 +209,11 @@ begin
     Shell := CreateOleObject('WScript.Shell');
     Link := Shell.CreateShortcut(Lnk);
     Target := Link.TargetPath;
-    Args := Trim(Link.Arguments);
+    Args := Link.Arguments;
   except
     exit;
   end;
+  Args := Trim(Args);
   if CompareText(ExtractFileName(Target), 'cockpit.exe') = 0 then
     Result := Target
   else if (CompareText(ExtractFileName(Target), 'conhost.exe') = 0) and (Pos('COCKPIT.EXE', Uppercase(Args)) > 0) then

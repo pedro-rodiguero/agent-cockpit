@@ -190,6 +190,7 @@ func paneGrid(t *testing.T, n int) (*App, *fakeServer) {
 		fs.panes = append(fs.panes, mux.PaneInfo{ID: "p" + string(rune('0'+i)), Agent: "shell", Cwd: "/tmp", PID: 100 + i, Started: now, LastIO: now})
 	}
 	a.snap.Sessions = nil
+	a.w = 200 // three cards in a row next to the rail
 	a.rebuild()
 	a.sel = paneKey("p1")
 	a.relayout()
@@ -349,5 +350,35 @@ func TestHideAnInboxItemUntilItChanges(t *testing.T) {
 	press(a, "x", "y")
 	if a.index("city:d1") >= 0 {
 		t.Fatal("x then y should hide it too")
+	}
+}
+
+// The rail is there from the start, with nothing in it yet, and b hiding it is remembered: a dashboard
+// opened later keeps it hidden until b shows it again.
+func TestEmptyRailShowsUntilHidden(t *testing.T) {
+	a, _ := paneGrid(t, 2)
+	if a.railN != 0 || a.lay.rail.w == 0 {
+		t.Fatalf("rail %d, width %d: an empty rail should show", a.railN, a.lay.rail.w)
+	}
+	lines, _ := a.compose()
+	if body := strings.Join(lines, "\n"); !strings.Contains(body, "SET ASIDE") || !strings.Contains(body, "b hides") {
+		t.Fatal("the empty rail should say what comes there and how to hide it")
+	}
+	press(a, "b")
+	a.relayout()
+	if a.lay.rail.w != 0 || !loadArrangement(a.arr.path).RailHidden {
+		t.Fatalf("b should hide the rail and remember it: width %d", a.lay.rail.w)
+	}
+	b, _ := paneGrid(t, 2)
+	b.arr = loadArrangement(a.arr.path)
+	b.rebuild()
+	b.relayout()
+	if b.lay.rail.w != 0 {
+		t.Fatal("a new dashboard should keep the rail hidden")
+	}
+	press(b, "b")
+	b.relayout()
+	if b.lay.rail.w == 0 || loadArrangement(a.arr.path).RailHidden {
+		t.Fatal("b should show the rail again and remember that")
 	}
 }

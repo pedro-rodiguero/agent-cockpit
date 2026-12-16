@@ -27,6 +27,9 @@ const (
 	railOpenRows = 12
 )
 
+// railEmpty is what the rail says while nothing is in it.
+const railEmpty = "to-dos, inbox items, ended panes and panes set aside with s come here"
+
 var railSections = map[place]string{inTodo: "TO DO", inInbox: "INBOX", inEnded: "ENDED", inParked: "PARKED"}
 
 // railSection is the section a tile is listed under: its place, and for tasks the group they belong to.
@@ -75,6 +78,14 @@ func (a *App) railBody(r rect, now time.Time) []string {
 		for _, row := range entry {
 			add(paint(cLine, cBg, railEdge) + row)
 		}
+	}
+	if len(tiles) == 0 {
+		add(line(paint(cFaint, cPanel, " SET ASIDE"), cPanel))
+		for _, l := range wrap(railEmpty, r.w-3) {
+			add(line(paint(cFaint, cPanel, " "+l), cPanel))
+		}
+		add(line("", cPanel))
+		add(line(paint(cFaint, cPanel, " b hides the rail"), cPanel))
 	}
 	top := 0
 	if selSpan.to > r.h {

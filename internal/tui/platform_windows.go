@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -38,6 +39,39 @@ func (a *App) pollResize() (stop func()) {
 }
 
 const utf8CodePage = 65001
+
+// inputReader is where the dashboard reads keys. Reading a console through os.Stdin ends at ctrl-z: Go
+// takes it for the end of the input, as DOS did, so the first ctrl-z (which zooms the pane being typed
+// into) stopped the dashboard from reading any key after it. A console is read here with ReadConsoleW,
+// which hands every key over, ctrl-z included.
+func inputReader(in *os.File) io.Reader {
+	h := windows.Handle(in.Fd())
+	var mode uint32
+	if windows.GetConsoleMode(h, &mode) != nil {
+		return in // not a console: a pipe or a file has no ctrl-z to lose
+	}
+	return &consoleReader{h: h}
+}
+
+type consoleReader struct {
+	h       windows.Handle
+	units   [4096]uint16
+	text    []byte
+	pending uint16 // a high surrogate whose low half the next read brings
+}
+
+func (r *consoleReader) Read(p []byte) (int, error) {
+	for len(r.text) == 0 {
+		var n uint32
+		if err := windows.ReadConsole(r.h, &r.units[0], uint32(len(r.units)), &n, nil); err != nil {
+			return 0, err
+		}
+		r.text = appendUTF16(r.text[:0], &r.pending, r.units[:n])
+	}
+	n := copy(p, r.text)
+	r.text = r.text[n:]
+	return n, nil
+}
 
 // prepareConsole makes the console take escape sequences and UTF-8 on its output, which the older
 // console host does only when asked, and returns what puts it back.

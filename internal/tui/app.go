@@ -395,7 +395,8 @@ func (a *App) connectMux() {
 func (a *App) readInput() {
 	buf := make([]byte, readBufSize)
 	for {
-		n, err := os.Stdin.Read(buf)
+	in := inputReader(os.Stdin)
+		n, err := in.Read(buf)
 		if n > 0 {
 			a.post(event{kind: evInput, data: append([]byte(nil), buf[:n]...)})
 		}

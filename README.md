@@ -88,8 +88,11 @@ is new, so expect rough edges there.
 installs for your user, with no administrator: a Start menu shortcut (and a desktop one if you tick it) that
 opens the dashboard in a window of its own, with the cockpit icon, rather than in a Windows Terminal tab,
 `cockpit` on your `PATH`, and an uninstaller in Settings › Apps. It upgrades an earlier install in place, stops a
-running cockpit after asking (its panes end), and offers to remove a `cockpit.exe` unpacked from an older `.zip`
-in Downloads or on your `PATH`. Windows is new: the dashboard and panes
+running cockpit after asking (its panes end), and offers to remove every other cockpit it finds, so a Start menu
+search or a pinned shortcut never opens an old one: a `cockpit.exe` unpacked from an older `.zip` (Downloads, the
+desktop, Documents, your user folder, `Programs`, Program Files, `C:\tools`, scoop) or on your `PATH`, shortcuts in
+the Start menu, on the desktop or pinned to the taskbar that open one, and any other Agent Cockpit in
+Settings › Apps. Windows is new: the dashboard and panes
 run in Windows Terminal, the menu bar app is macOS only, and the files are not signed, so Windows asks
 before the first run. The app is not notarized yet: the first time, open it with right click › Open. For `cockpit` in the terminal, link the one inside the app:
 `ln -s "/Applications/Agent Cockpit.app/Contents/MacOS/cockpit" /usr/local/bin/cockpit`.

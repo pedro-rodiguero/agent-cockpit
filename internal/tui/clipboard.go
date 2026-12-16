@@ -15,6 +15,37 @@ import (
 // clipboard copies text; tests swap it so they never touch the person's clipboard.
 var clipboard = copyToClipboard
 
+// pasting is whether ctrl-v and a right click paste the clipboard, and clipboardText reads it; tests
+// swap both.
+var (
+	pasting       = pasteHere
+	clipboardText = readClipboard
+)
+
+// mouseRight is a right button press in a mouse report.
+const mouseRight = 2
+
+// pasteKey turns ctrl-v or a right click into a paste of the clipboard where cockpit pastes itself
+// (see pasteHere), with Windows line ends made \n as a bracketed paste brings them. drop is set when there
+// is nothing to paste: ctrl-v must not reach the agent as a key instead.
+func (a *App) pasteKey(k key) (_ key, drop bool) {
+	ctrlV := k.code == keyCtrl && k.text == "v" && !k.alt
+	right := k.code == keyMouse && k.mouse.btn == mouseRight
+	if !pasting || !ctrlV && !right {
+		return k, false
+	}
+	if right && k.mouse.release {
+		return k, true
+	}
+	text, err := clipboardText()
+	if err != nil {
+		a.say("paste failed: " + err.Error())
+		return k, true
+	}
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	return key{code: keyPaste, text: text}, text == ""
+}
+
 // errUnconfirmed means the text went to the terminal with OSC 52, which never says whether it took it:
 // many Linux terminals, and the Windows console, ignore it.
 var errUnconfirmed = errors.New("sent to the terminal, unconfirmed")

@@ -92,7 +92,8 @@ running cockpit after asking (its panes end), and offers to remove every other c
 search or a pinned shortcut never opens an old one: a `cockpit.exe` unpacked from an older `.zip` (Downloads, the
 desktop, Documents, your user folder, `Programs`, Program Files, `C:\tools`, scoop) or on your `PATH`, shortcuts in
 the Start menu, on the desktop or pinned to the taskbar that open one, and any other Agent Cockpit in
-Settings › Apps. Windows is new: the dashboard and panes
+Settings › Apps. In that window `ctrl-v` and a right click paste the clipboard, into a pane or a prompt, and
+selecting with the mouse copies. Windows is new: the dashboard and panes
 run in Windows Terminal, the menu bar app is macOS only, and the files are not signed, so Windows asks
 before the first run. The app is not notarized yet: the first time, open it with right click › Open. For `cockpit` in the terminal, link the one inside the app:
 `ln -s "/Applications/Agent Cockpit.app/Contents/MacOS/cockpit" /usr/local/bin/cockpit`.

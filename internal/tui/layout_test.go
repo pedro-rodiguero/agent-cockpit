@@ -51,11 +51,11 @@ func TestBestGridShapes(t *testing.T) {
 func TestGridLayoutPages(t *testing.T) {
 	// 120 wide holds 3 cards across; 2 header + 18 body + 1 footer rows hold 2 down: 6 per page.
 	w, h := 120, headerRows+2*minCellH+footerRows
-	l := computeLayout(w, h, 14, 0, gridView, false, 8, 0)
+	l := computeLayout(w, h, 14, 0, false, gridView, false, 8, 0)
 	if l.perPage != 6 || l.page != 1 || l.pages != 3 || l.first != 6 || l.count != 6 {
 		t.Fatalf("page of tile 8: %+v", l)
 	}
-	l = computeLayout(w, h, 14, 0, gridView, false, 13, 0)
+	l = computeLayout(w, h, 14, 0, false, gridView, false, 13, 0)
 	if l.page != 2 || l.first != 12 || l.count != 2 {
 		t.Fatalf("last page: %+v", l)
 	}
@@ -68,18 +68,18 @@ func TestGridLayoutPages(t *testing.T) {
 	if _, ok := l.onPage(3); ok {
 		t.Error("card 3 exists on a page of 2")
 	}
-	z := computeLayout(w, h, 14, 0, gridView, true, 8, 0)
+	z := computeLayout(w, h, 14, 0, false, gridView, true, 8, 0)
 	if z.perPage != 1 || z.first != 8 || z.count != 1 || z.cols != 1 || z.rows != 1 {
 		t.Errorf("zoom: %+v", z)
 	}
-	empty := computeLayout(w, h, 0, 0, gridView, false, -1, 0)
+	empty := computeLayout(w, h, 0, 0, false, gridView, false, -1, 0)
 	if empty.count != 0 || empty.pages != 0 {
 		t.Errorf("empty: %+v", empty)
 	}
 }
 
 func TestCellsTileTheBody(t *testing.T) {
-	l := computeLayout(190, 50, 7, 0, gridView, false, 0, 0)
+	l := computeLayout(190, 50, 7, 0, false, gridView, false, 0, 0)
 	covered := 0
 	for k := 0; k < l.count; k++ {
 		c := l.cell(k)
@@ -142,7 +142,7 @@ func TestDigitSelectsOnCurrentPage(t *testing.T) {
 }
 
 func TestRailTakesTheRightSide(t *testing.T) {
-	l := computeLayout(200, 50, 10, 4, gridView, false, 0, 0)
+	l := computeLayout(200, 50, 10, 4, true, gridView, false, 0, 0)
 	if l.rail.w != 44 || l.gridW != 156 || l.mainN != 6 || l.count != 6 {
 		t.Fatalf("layout: %+v", l)
 	}
@@ -153,13 +153,13 @@ func TestRailTakesTheRightSide(t *testing.T) {
 		t.Errorf("inRail wrong around mainN")
 	}
 	// Selecting in the rail keeps the grid on the page it was on.
-	if p := computeLayout(200, 12, 40, 4, gridView, false, 38, 2); p.page != 2 {
+	if p := computeLayout(200, 12, 40, 4, true, gridView, false, 38, 2); p.page != 2 {
 		t.Errorf("page with the selection in the rail: %d", p.page)
 	}
 	for _, narrow := range []layout{
-		computeLayout(100, 50, 10, 4, gridView, false, 0, 0),
-		computeLayout(200, 50, 10, 4, gridView, true, 0, 0),
-		computeLayout(200, 50, 10, 4, listView, false, 0, 0),
+		computeLayout(100, 50, 10, 4, true, gridView, false, 0, 0),
+		computeLayout(200, 50, 10, 4, true, gridView, true, 0, 0),
+		computeLayout(200, 50, 10, 4, true, listView, false, 0, 0),
 	} {
 		if narrow.rail.w != 0 || narrow.mainN != 10 {
 			t.Errorf("no rail expected: %+v", narrow)

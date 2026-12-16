@@ -88,8 +88,11 @@ is new, so expect rough edges there.
 installs for your user, with no administrator: a Start menu shortcut (and a desktop one if you tick it) that
 opens the dashboard in a window of its own, with the cockpit icon, rather than in a Windows Terminal tab,
 `cockpit` on your `PATH`, and an uninstaller in Settings › Apps. It upgrades an earlier install in place, stops a
-running cockpit after asking (its panes end), and offers to remove a `cockpit.exe` unpacked from an older `.zip`
-in Downloads or on your `PATH`. Windows is new: the dashboard and panes
+running cockpit after asking (its panes end), and offers to remove every other cockpit it finds, so a Start menu
+search or a pinned shortcut never opens an old one: a `cockpit.exe` unpacked from an older `.zip` (Downloads, the
+desktop, Documents, your user folder, `Programs`, Program Files, `C:\tools`, scoop) or on your `PATH`, shortcuts in
+the Start menu, on the desktop or pinned to the taskbar that open one, and any other Agent Cockpit in
+Settings › Apps. Windows is new: the dashboard and panes
 run in Windows Terminal, the menu bar app is macOS only, and the files are not signed, so Windows asks
 before the first run. The app is not notarized yet: the first time, open it with right click › Open. For `cockpit` in the terminal, link the one inside the app:
 `ln -s "/Applications/Agent Cockpit.app/Contents/MacOS/cockpit" /usr/local/bin/cockpit`.
@@ -157,7 +160,7 @@ cockpit suggest     # send a suggestion (as a GitHub issue, opened in the browse
 | `f` | open any file: the files in the selected session's folder are listed, the ones changed last first; typing narrows them the way an editor's quick open does, and a path (`/`, `~/`, `./`) opens that file or lists that folder. Markdown is rendered (`s` shows its source), code is colored as VS Code's Dark+ and Light+ themes color it, with line numbers, and a binary file shows as a hex dump; the file updates live as an agent changes it. `esc` goes back to the list. An agent hands you a file with `cockpit view <file>...`: it opens at once while you move around the dashboard; while you type into a pane the footer names it and `f` opens it (`ctrl-q` first), for the next ten minutes. Several files come as a list in the order given |
 | `H` `J` `K` `L` | move the selected card in the grid (also shift and an arrow) · `>` `<` bigger or smaller · `=` back to the automatic grid, every card the same size · the mouse drags a card by its title, or the border between two cards; dropped on the middle of another card it swaps with it, on an edge it goes on that side |
 | `-` | lay the selected card and the ones sharing its split one above the other instead of side by side, or back |
-| `b` | hide the rail, giving its room to the cards, or show it again; the header says how many items it holds while hidden, and the choice is kept |
+| `b` | hide the rail, giving its room to the cards, or show it again; the rail shows from the start, empty or not, the header says how many items it holds while hidden, and the choice is kept |
 | `s` | set the selected pane or session aside in the rail, or bring it back from there; a session started elsewhere (a terminal tab, Claude Desktop) comes back by itself when it gets a new prompt |
 | `z` | zoom the selected card · every key goes to a zoomed pane, arrows, `⏎` and `tab` included, so its agent's menus and questions answer to them · `esc` goes to the agent as well, which stops what it is doing, and then back to all panes · `z` (`ctrl-q` or `ctrl-z` once you have typed) goes back and leaves the agent working |
 | `x` | close a pane (stops its agent), or hide a session started elsewhere: it keeps running there and shows again when it gets a new prompt · on an inbox item, `x` or `s` puts it away until it changes · questions take `y`/`⏎` or `n`/`esc` |

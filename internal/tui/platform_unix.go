@@ -4,6 +4,7 @@ package tui
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"syscall"
 	"time"
@@ -16,6 +17,9 @@ func isResize(sig os.Signal) bool { return sig == syscall.SIGWINCH }
 
 // pollResize does nothing where a signal announces a resize.
 func (a *App) pollResize() (stop func()) { return func() {} }
+
+// inputReader is where the dashboard reads keys: the terminal itself.
+func inputReader(in *os.File) io.Reader { return in }
 
 // prepareConsole does nothing where the terminal already speaks escape sequences.
 func prepareConsole(in, out *os.File) (restore func()) { return func() {} }

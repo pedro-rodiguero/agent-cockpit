@@ -64,11 +64,12 @@ type layout struct {
 }
 
 // computeLayout lays out n tiles, the last railN of which belong in the rail, with tile sel selected.
-// When the selection is in the rail the grid stays on page.
-func computeLayout(w, h, n, railN int, view viewKind, zoom bool, sel, page int) layout {
+// The rail is there whenever rail is set and the window is wide enough, empty or not, so it does not
+// come and go as tiles move in and out of it. When the selection is in the rail the grid stays on page.
+func computeLayout(w, h, n, railN int, rail bool, view viewKind, zoom bool, sel, page int) layout {
 	l := layout{view: view, w: w, gridW: w, mainN: n, bodyTop: headerRows, bodyH: max(0, h-headerRows-footerRows), cols: 1, rows: 1}
 	tiled := view == gridView && !zoom
-	if tiled && railN > 0 && w >= minRailWindow {
+	if tiled && rail && w >= minRailWindow {
 		rw := min(maxRailW, max(minRailW, w*railPercent/100))
 		l.gridW, l.mainN = w-rw, n-railN
 		l.rail = rect{x: l.gridW, y: l.bodyTop, w: rw, h: l.bodyH}

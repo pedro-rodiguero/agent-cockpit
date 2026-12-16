@@ -129,6 +129,8 @@ type App struct {
 	panes []mux.PaneInfo
 	tiles []tile
 	railN int // how many tiles at the end of tiles belong in the rail
+	// railOn is whether the grid shows the rail, empty or not: always, unless the person hid it (b).
+	railOn bool
 	// railHidden is how many tiles the rail would hold while the person keeps it hidden (b): they are
 	// left out of tiles.
 	railHidden  int
@@ -393,9 +395,10 @@ func (a *App) connectMux() {
 }
 
 func (a *App) readInput() {
+	in := inputReader(os.Stdin)
 	buf := make([]byte, readBufSize)
 	for {
-		n, err := os.Stdin.Read(buf)
+		n, err := in.Read(buf)
 		if n > 0 {
 			a.post(event{kind: evInput, data: append([]byte(nil), buf[:n]...)})
 		}
@@ -642,11 +645,12 @@ func (a *App) rebuild() {
 	}
 	a.tiles = tiles
 	a.rememberPaneSessions()
-	a.railN, a.railHidden, a.hiddenTiles = 0, 0, nil
+	a.railN, a.railHidden, a.hiddenTiles, a.railOn = 0, 0, nil, false
 	if a.view == gridView {
 		a.railN = railCount(tiles, now)
+		a.railOn = a.arr == nil || !a.arr.RailHidden
 	}
-	if a.railN > 0 && a.arr != nil && a.arr.RailHidden {
+	if a.railN > 0 && !a.railOn {
 		a.tiles, a.railHidden, a.railN = tiles[:len(tiles)-a.railN], a.railN, 0
 		a.hiddenTiles = tiles[len(a.tiles):]
 	}
@@ -705,7 +709,7 @@ func (a *App) hasPane(id string) bool {
 
 // relayout recomputes the layout for the current state and resizes visible panes to their cards.
 func (a *App) relayout() {
-	a.lay = computeLayout(a.w, a.h, len(a.tiles), a.railN, a.view, a.zoom, a.index(a.sel), a.lay.page)
+	a.lay = computeLayout(a.w, a.h, len(a.tiles), a.railN, a.railOn, a.view, a.zoom, a.index(a.sel), a.lay.page)
 	if !a.zoom && !a.layFree() {
 		a.lay.arrange(a.sizeOf)
 	}
@@ -734,7 +738,7 @@ func (a *App) syncPaneSizes() {
 // newPaneSize is the terminal size a new pane will most likely get: its card in the grid once it has
 // been added. The card size is corrected by a resize as soon as the pane shows up.
 func (a *App) newPaneSize() (cols, rows int) {
-	return computeLayout(a.w, a.h, len(a.tiles)+1, a.railN, gridView, false, 0, 0).innerSize(0)
+	return computeLayout(a.w, a.h, len(a.tiles)+1, a.railN, a.railOn, gridView, false, 0, 0).innerSize(0)
 }
 
 func (a *App) updateLabels() {

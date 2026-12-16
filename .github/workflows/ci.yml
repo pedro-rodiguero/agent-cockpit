@@ -95,3 +95,57 @@ jobs:
           Copy-Item README.md, LICENSE $dir
           & $iscc /Qp "/DAppVersion=ci" "/DArch=amd64" "/DSourceDir=$PWD\$dir" "/DOutputDir=$PWD\dist" packaging\windows\cockpit.iss
           if ($LASTEXITCODE) { exit 1 }
+      # Copies of cockpit left from zips and other installs, and shortcuts to them, are what a Start menu
+      # search or a pinned shortcut opens instead of the installed one: setup has to find and remove them.
+      - name: The installer removes other copies of cockpit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = "$PWD\build\amd64\cockpit.exe"
+          function Plant($dir) { New-Item -ItemType Directory -Force $dir | Out-Null; Copy-Item $exe "$dir\cockpit.exe"; Copy-Item "$PWD\build\amd64\cockpit-todo-server.exe" $dir; "$dir\cockpit.exe" }
+          $zip = Plant "$env:USERPROFILE\Desktop\cockpit-v0.4.0-windows-amd64\cockpit-v0.4.0-windows-amd64"
+          $docs = Plant "$env:USERPROFILE\Documents\tools\cockpit"
+          $onPath = Plant "$env:USERPROFILE\oldbin"
+          $other = Plant "$env:LOCALAPPDATA\OldCockpit"
+          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+          [Environment]::SetEnvironmentVariable("Path", "$userPath;%USERPROFILE%\oldbin", "User")
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AgentCockpitOld"
+          $unins = "$env:TEMP\uninstall-old-cockpit.cmd"
+          Set-Content $unins "@rd /s /q `"$env:LOCALAPPDATA\OldCockpit`"`r`n@reg delete `"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\AgentCockpitOld`" /f"
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key DisplayName "Agent Cockpit (old)"
+          Set-ItemProperty $key InstallLocation "$env:LOCALAPPDATA\OldCockpit"
+          Set-ItemProperty $key QuietUninstallString "`"$unins`""
+          $shell = New-Object -ComObject WScript.Shell
+          $programs = [Environment]::GetFolderPath("Programs")
+          $pinned = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+          New-Item -ItemType Directory -Force $pinned | Out-Null
+          $l = $shell.CreateShortcut("$programs\cockpit.lnk"); $l.TargetPath = $docs; $l.Save()
+          $l = $shell.CreateShortcut("$pinned\Agent Cockpit.lnk"); $l.TargetPath = "$env:WINDIR\System32\conhost.exe"; $l.Arguments = "`"$zip`" -window"; $l.Save()
+          $l = $shell.CreateShortcut("$programs\notepad.lnk"); $l.TargetPath = "$env:WINDIR\notepad.exe"; $l.Save()
+
+          $setup = Get-ChildItem dist\*-setup.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$PWD\setup.log" -Wait -PassThru
+          $bad = @()
+          if ($p.ExitCode -ne 0) { $bad += "setup ended with $($p.ExitCode)" }
+          foreach ($f in $zip, $docs, $onPath, $other, "$programs\cockpit.lnk", "$pinned\Agent Cockpit.lnk") { if (Test-Path $f) { $bad += "still there: $f" } }
+          if (Test-Path ($zip -replace "cockpit.exe$", "cockpit-todo-server.exe")) { $bad += "the pane server next to an old copy is still there" }
+          if (Test-Path $key) { $bad += "the other install is still in Settings › Apps" }
+          if (-not (Test-Path "$programs\notepad.lnk")) { $bad += "a shortcut to something else was removed" }
+          $app = "$env:LOCALAPPDATA\Programs\Agent Cockpit"
+          if (-not (Test-Path "$app\cockpit.exe")) { $bad += "cockpit was not installed" }
+          $start = $shell.CreateShortcut("$programs\Agent Cockpit.lnk")
+          if ($start.Arguments -notlike "*$app\cockpit.exe*") { $bad += "the Start menu shortcut opens $($start.TargetPath) $($start.Arguments)" }
+          $found = Get-ChildItem $programs -Recurse -Filter *.lnk | Where-Object { $s = $shell.CreateShortcut($_.FullName); "$($s.TargetPath) $($s.Arguments)" -like "*cockpit.exe*" }
+          if (@($found).Count -ne 1) { $bad += "Start menu entries for cockpit: $($found.FullName -join ', ')" }
+
+          # Setup run again over its own install finds nothing to remove, and the uninstaller removes it.
+          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$PWD\setup2.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$app\cockpit.exe")) { $bad += "setup over an install of its own failed" }
+          if (Select-String -Path setup2.log -Pattern "could not remove" -Quiet) { $bad += "setup over its own install tried to remove something" }
+          $p = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          Start-Sleep -Seconds 2
+          if (Test-Path "$app\cockpit.exe") { $bad += "the uninstaller left cockpit.exe" }
+          if ([Environment]::GetEnvironmentVariable("Path", "User") -like "*Agent Cockpit*") { $bad += "the uninstaller left cockpit on the PATH" }
+          if ($bad) { Get-Content setup.log; $bad | ForEach-Object { Write-Error $_ -ErrorAction Continue }; exit 1 }
+          "every other copy was removed, the installed one kept"
